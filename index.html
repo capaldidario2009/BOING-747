@@ -1,0 +1,1942 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulatore Impianto Elettrico B747-400 (ATA 24) &amp; Diagnostica EICAS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-cockpit: #0d1015;
+      --bg-panel: #181c24;
+      --bg-eicas: #050709;
+      --border-panel: #2d3442;
+      --boeing-green: #00e676;
+      --boeing-amber: #ffab00;
+      --boeing-red: #ff3d3d;
+      --boeing-cyan: #00e5ff;
+      --boeing-white: #e2e8f0;
+      --boeing-dim: #475569;
+      --panel-tan: #3a3835;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    body {
+      background-color: var(--bg-cockpit);
+      color: var(--boeing-white);
+      font-family: 'Inter', sans-serif;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+    }
+
+    .font-avionics {
+      font-family: 'JetBrains Mono', monospace;
+      letter-spacing: 0.03em;
+    }
+
+    /* Boeing Korry Pushbutton Switch Styling */
+    .korry-btn {
+      background: linear-gradient(180deg, #252932 0%, #161920 100%);
+      border: 2px solid #3f4756;
+      border-radius: 6px;
+      box-shadow: 0 3px 0 #0a0c10, inset 0 1px 0 rgba(255,255,255,0.1);
+      transition: all 0.08s ease;
+      position: relative;
+      cursor: pointer;
+    }
+    .korry-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 #0a0c10;
+    }
+    .korry-legend-top, .korry-legend-bot {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.68rem;
+      font-weight: 700;
+      line-height: 1.1;
+      padding: 2px 4px;
+      border-radius: 3px;
+      text-align: center;
+      transition: all 0.15s ease;
+    }
+
+    /* Annunciator States */
+    .ann-off {
+      color: #4b5563;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(255,255,255,0.04);
+    }
+    .ann-white {
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.15);
+      border: 1px solid rgba(255, 255, 255, 0.6);
+      text-shadow: 0 0 6px rgba(255, 255, 255, 0.8);
+    }
+    .ann-cyan {
+      color: #00e5ff;
+      background: rgba(0, 229, 255, 0.14);
+      border: 1px solid rgba(0, 229, 255, 0.65);
+      text-shadow: 0 0 6px rgba(0, 229, 255, 0.8);
+    }
+    .ann-green {
+      color: #00e676;
+      background: rgba(0, 230, 118, 0.14);
+      border: 1px solid rgba(0, 230, 118, 0.65);
+      text-shadow: 0 0 6px rgba(0, 230, 118, 0.8);
+    }
+    .ann-amber {
+      color: #ffab00;
+      background: rgba(255, 171, 0, 0.16);
+      border: 1px solid rgba(255, 171, 0, 0.75);
+      text-shadow: 0 0 7px rgba(255, 171, 0, 0.9);
+    }
+
+    /* Guarded Switch Cover (IDG Drive Disconnect) */
+    .guard-cover {
+      border: 1.5px dashed #ef4444;
+      background: rgba(239, 68, 68, 0.08);
+      border-radius: 6px;
+      padding: 3px;
+      position: relative;
+    }
+    .guard-flap {
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        45deg,
+        rgba(220, 38, 38, 0.82),
+        rgba(220, 38, 38, 0.82) 6px,
+        rgba(153, 27, 27, 0.88) 6px,
+        rgba(153, 27, 27, 0.88) 12px
+      );
+      border: 1px solid #f87171;
+      border-radius: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.62rem;
+      font-weight: 700;
+      color: #fff;
+      text-shadow: 0 1px 2px #000;
+      cursor: pointer;
+      z-index: 10;
+      transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+    .guard-flap.open {
+      transform: translateY(-88%) scaleY(0.25);
+      opacity: 0.25;
+      pointer-events: none;
+    }
+
+    /* Rotary Selector */
+    .rotary-dial {
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #374151, #111827);
+      border: 3px solid #4b5563;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.7), inset 0 1px 2px rgba(255,255,255,0.2);
+      position: relative;
+      cursor: pointer;
+    }
+    .rotary-pointer {
+      position: absolute;
+      top: 4px;
+      left: 50%;
+      width: 4px;
+      height: 24px;
+      background: #f8fafc;
+      border-radius: 2px;
+      transform-origin: 50% 23px;
+      margin-left: -2px;
+      box-shadow: 0 0 4px #fff;
+      transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    /* EICAS CRT Bezel */
+    .eicas-screen {
+      background: radial-gradient(circle at 50% 45%, #0a0f16 0%, #030508 100%);
+      border: 3px solid #262c38;
+      border-radius: 12px;
+      box-shadow: inset 0 0 35px rgba(0, 0, 0, 0.95), 0 0 0 1px #000;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0d1015;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+
+    .pulse-warning {
+      animation: pulseWarn 1.1s infinite alternate;
+    }
+    @keyframes pulseWarn {
+      from { opacity: 1; }
+      to { opacity: 0.45; }
+    }
+
+    /* Flusso energetico animato sui bus alimentati */
+    .bus-flow {
+      stroke-dasharray: 8 4;
+      animation: flowDash 1.2s linear infinite;
+    }
+    @keyframes flowDash {
+      to { stroke-dashoffset: -24; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- BARRA SUPERIORE DI STATO & SCENARI RAPIDI -->
+  <header class="bg-[#12161f] border-b border-slate-800 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-lg bg-cyan-950 border border-cyan-500/50 flex items-center justify-center text-cyan-400 font-avionics font-bold text-sm shadow-inner">
+        24
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm sm:text-base font-bold tracking-wide text-slate-100">SIMULATORE IMPIANTO ELETTRICO B747-400 (ATA 24)</h1>
+          <span class="hidden md:inline-block px-2 py-0.5 text-[10px] font-avionics bg-emerald-950 text-emerald-400 border border-emerald-600/40 rounded">ARCHITETTURA SPLIT-PARALLEL</span>
+        </div>
+        <p class="text-[11px] text-slate-400">Sinottico EICAS Interattivo, Pannello Overhead P5 &amp; Diagnostica QRH</p>
+      </div>
+    </div>
+
+    <!-- Pulsanti Scenari Rapidi -->
+    <div class="flex flex-wrap items-center gap-1.5">
+      <span class="text-[11px] font-avionics text-slate-400 mr-1 hidden 2xl:inline">SCENARI RAPIDI:</span>
+      <button onclick="applyPreset('EXT_PWR')" class="px-2.5 py-1 text-xs font-avionics bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-700/60 rounded transition">Configurazione Terra EXT PWR</button>
+      <button onclick="applyPreset('CRUISE_NORM')" class="px-2.5 py-1 text-xs font-avionics bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 border border-emerald-600/60 rounded transition">Crociera Normale 4 IDG</button>
+      <button onclick="applyPreset('AUTOLAND')" class="px-2.5 py-1 text-xs font-avionics bg-indigo-950/80 hover:bg-indigo-900 text-indigo-300 border border-indigo-500/60 rounded transition">Avvicinamento Autoland</button>
+      <button onclick="applyPreset('EMER_BAT')" class="px-2.5 py-1 text-xs font-avionics bg-amber-950/80 hover:bg-amber-900 text-amber-300 border border-amber-600/60 rounded transition">Avaria Totale / Emergenza Batteria</button>
+      <button onclick="toggleDocsModal(true)" class="ml-1 px-3 py-1 text-xs font-avionics font-semibold bg-cyan-600 hover:bg-cyan-500 text-slate-950 rounded shadow transition">
+        Documentazione &amp; Logica
+      </button>
+    </div>
+  </header>
+
+  <!-- AREA DI LAVORO PRINCIPALE (3 COLONNE SU SCHERMI GRANDI) -->
+  <main class="flex-1 p-3 lg:p-4 grid grid-cols-1 xl:grid-cols-12 gap-3.5 max-w-[1920px] w-full mx-auto">
+
+    <!-- COLONNA SINISTRA: STATO VELIVOLO & PANNELLO OVERHEAD P5 (4 colonne su 12) -->
+    <section class="xl:col-span-4 flex flex-col gap-3">
+      
+      <!-- Stato Velivolo & Motori -->
+      <div class="bg-[#161a23] border border-slate-700/80 rounded-xl p-3 shadow-lg">
+        <div class="flex items-center justify-between mb-2.5 border-b border-slate-800 pb-1.5">
+          <span class="text-xs font-avionics font-bold text-cyan-400">STATO VELIVOLO &amp; MOTORI</span>
+          <span id="sim-clock" class="text-[11px] font-avionics text-slate-400">FREQUENZA: 400.0 Hz</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 mb-2.5">
+          <!-- Interruttore Terra / Volo (WOW) -->
+          <button onclick="toggleAircraftState('onGround')" id="btn-wow" class="p-2 rounded-lg border text-left transition flex flex-col justify-between">
+            <span class="text-[10px] font-avionics text-slate-400">ASSETTO (WOW)</span>
+            <span id="lbl-wow" class="text-xs font-avionics font-bold mt-0.5">A TERRA (WOW)</span>
+          </button>
+
+          <!-- Modalità Avvicinamento Autoland -->
+          <button onclick="toggleAircraftState('autoland')" id="btn-autoland" class="p-2 rounded-lg border text-left transition flex flex-col justify-between">
+            <span class="text-[10px] font-avionics text-slate-400">MODALITÀ AVVICINAMENTO</span>
+            <span id="lbl-autoland" class="text-xs font-avionics font-bold mt-0.5">CROCIERA / NORM</span>
+          </button>
+
+          <!-- APU 1 -->
+          <button onclick="toggleApuUnit(1)" id="btn-apu-unit-1" class="p-2 rounded-lg border text-left transition flex flex-col justify-between">
+            <span class="text-[10px] font-avionics text-slate-400">UNITÀ APU 1</span>
+            <span id="lbl-apu-unit-1" class="text-xs font-avionics font-bold mt-0.5">SPENTO</span>
+          </button>
+
+          <!-- APU 2 -->
+          <button onclick="toggleApuUnit(2)" id="btn-apu-unit-2" class="p-2 rounded-lg border text-left transition flex flex-col justify-between">
+            <span class="text-[10px] font-avionics text-slate-400">UNITÀ APU 2</span>
+            <span id="lbl-apu-unit-2" class="text-xs font-avionics font-bold mt-0.5">SPENTO</span>
+          </button>
+        </div>
+
+        <!-- Disponibilità EXT PWR 1-2 a Terra -->
+        <div class="grid grid-cols-2 gap-2 mb-2.5">
+          <button onclick="toggleExtAvail(1)" id="btn-ext-avail-1" class="py-1.5 px-2.5 rounded border font-avionics text-[11px] font-bold flex items-center justify-between transition">
+            <span>GPU TERRA 1</span><span id="lbl-ext-avail-1">DISPONIBILE</span>
+          </button>
+          <button onclick="toggleExtAvail(2)" id="btn-ext-avail-2" class="py-1.5 px-2.5 rounded border font-avionics text-[11px] font-bold flex items-center justify-between transition">
+            <span>GPU TERRA 2</span><span id="lbl-ext-avail-2">DISPONIBILE</span>
+          </button>
+        </div>
+
+        <!-- Interruttori Motori 1-4 -->
+        <div class="grid grid-cols-4 gap-1.5 mb-2">
+          <button onclick="toggleEngine(1)" id="btn-eng-1" class="py-1.5 px-1.5 rounded border font-avionics text-[11px] font-bold flex flex-col items-center transition">
+            <span>MOT 1</span><span id="lbl-eng-1" class="text-[10px]">SPENTO</span>
+          </button>
+          <button onclick="toggleEngine(2)" id="btn-eng-2" class="py-1.5 px-1.5 rounded border font-avionics text-[11px] font-bold flex flex-col items-center transition">
+            <span>MOT 2</span><span id="lbl-eng-2" class="text-[10px]">SPENTO</span>
+          </button>
+          <button onclick="toggleEngine(3)" id="btn-eng-3" class="py-1.5 px-1.5 rounded border font-avionics text-[11px] font-bold flex flex-col items-center transition">
+            <span>MOT 3</span><span id="lbl-eng-3" class="text-[10px]">SPENTO</span>
+          </button>
+          <button onclick="toggleEngine(4)" id="btn-eng-4" class="py-1.5 px-1.5 rounded border font-avionics text-[11px] font-bold flex flex-col items-center transition">
+            <span>MOT 4</span><span id="lbl-eng-4" class="text-[10px]">SPENTO</span>
+          </button>
+        </div>
+
+        <!-- Pulsante Reset Manutenzione a Terra -->
+        <button onclick="maintenanceReset()" id="btn-maint-reset" class="w-full py-1.5 px-3 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-center transition flex items-center justify-between">
+          <span class="text-[10px] font-avionics text-amber-400">MANUTENZIONE (SOLO A TERRA)</span>
+          <span class="text-[11px] font-avionics font-bold text-slate-100">RIACCOPPIA IDG &amp; RICARICA BAT</span>
+        </button>
+      </div>
+
+      <!-- PANNELLO OVERHEAD P5 (ALIMENTAZIONE ELETTRICA) -->
+      <div class="bg-[#232220] border-2 border-[#45423d] rounded-xl p-3 shadow-2xl relative">
+        <div class="flex items-center justify-between border-b border-[#45423d] pb-2 mb-3">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-500/80"></span>
+            <h2 class="font-avionics text-xs font-bold tracking-wider text-stone-200">PANNELLO OVERHEAD P5 • ELETTRICO</h2>
+          </div>
+          <span class="font-avionics text-[10px] text-stone-400">ATA 24</span>
+        </div>
+
+        <!-- RIGA SUPERIORE: STANDBY POWER, EXT PWR 1-2, APU GEN 1-2 -->
+        <div class="grid grid-cols-12 gap-2 mb-3 bg-[#1a1918] p-2.5 rounded-lg border border-stone-700/70">
+          
+          <!-- SELETTORE ROTATIVO STANDBY POWER (4 colonne) -->
+          <div class="col-span-4 flex flex-col items-center justify-between border-r border-stone-700/70 pr-1.5">
+            <span class="font-avionics text-[10px] font-bold text-stone-300 text-center">STANDBY POWER</span>
+            <div class="relative my-2 flex items-center justify-center w-full">
+              <span class="font-avionics text-[10px] font-bold text-stone-300 absolute left-0 top-1">OFF</span>
+              <span class="font-avionics text-[10px] font-bold text-emerald-400 absolute -top-3">AUTO</span>
+              <span class="font-avionics text-[10px] font-bold text-amber-400 absolute right-0 top-1">BAT</span>
+              <div onclick="cycleStandbySelector()" class="rotary-dial mt-2" title="Clicca per ruotare il selettore STANDBY POWER (OFF / AUTO / BAT)">
+                <div id="stby-pointer" class="rotary-pointer" style="transform: rotate(0deg);"></div>
+              </div>
+            </div>
+            <div class="w-full flex justify-between items-center px-0.5">
+              <span class="text-[9px] font-avionics text-stone-400">BATTERIE:</span>
+              <span id="p5-bat-volt" class="text-[10px] font-avionics font-bold text-emerald-400">28.0V</span>
+            </div>
+          </div>
+
+          <!-- ALIMENTAZIONE ESTERNA EXT PWR 1 & 2 (4 colonne) -->
+          <div class="col-span-4 flex flex-col items-center justify-between border-r border-stone-700/70 px-1">
+            <span class="font-avionics text-[10px] font-bold text-stone-300 text-center">EXT PWR</span>
+            <div class="grid grid-cols-2 gap-1.5 w-full my-auto pt-1">
+              <!-- EXT PWR 1 -->
+              <div class="flex flex-col items-center">
+                <span class="font-avionics text-[10px] text-stone-400 mb-1">1</span>
+                <button onclick="toggleExtPwr(1)" class="korry-btn w-full p-1 flex flex-col gap-1">
+                  <div id="ann-ext1-on" class="korry-legend-top ann-off">ON</div>
+                  <div id="ann-ext1-avail" class="korry-legend-bot ann-off">AVAIL</div>
+                </button>
+              </div>
+              <!-- EXT PWR 2 -->
+              <div class="flex flex-col items-center">
+                <span class="font-avionics text-[10px] text-stone-400 mb-1">2</span>
+                <button onclick="toggleExtPwr(2)" class="korry-btn w-full p-1 flex flex-col gap-1">
+                  <div id="ann-ext2-on" class="korry-legend-top ann-off">ON</div>
+                  <div id="ann-ext2-avail" class="korry-legend-bot ann-off">AVAIL</div>
+                </button>
+              </div>
+            </div>
+            <span class="text-[9px] font-avionics text-stone-400">115V 400Hz</span>
+          </div>
+
+          <!-- GENERATORI APU GEN 1 & 2 (4 colonne) -->
+          <div class="col-span-4 flex flex-col items-center justify-between pl-1">
+            <span class="font-avionics text-[10px] font-bold text-stone-300 text-center">APU GEN</span>
+            <div class="grid grid-cols-2 gap-1.5 w-full my-auto pt-1">
+              <!-- APU GEN 1 -->
+              <div class="flex flex-col items-center">
+                <span class="font-avionics text-[10px] text-stone-400 mb-1">1</span>
+                <button onclick="toggleApuGen(1)" class="korry-btn w-full p-1 flex flex-col gap-1">
+                  <div id="ann-apu1-on" class="korry-legend-top ann-off">ON</div>
+                  <div id="ann-apu1-avail" class="korry-legend-bot ann-off">AVAIL</div>
+                </button>
+              </div>
+              <!-- APU GEN 2 -->
+              <div class="flex flex-col items-center">
+                <span class="font-avionics text-[10px] text-stone-400 mb-1">2</span>
+                <button onclick="toggleApuGen(2)" class="korry-btn w-full p-1 flex flex-col gap-1">
+                  <div id="ann-apu2-on" class="korry-legend-top ann-off">ON</div>
+                  <div id="ann-apu2-avail" class="korry-legend-bot ann-off">AVAIL</div>
+                </button>
+              </div>
+            </div>
+            <span class="text-[9px] font-avionics text-stone-400">2x90 kVA</span>
+          </div>
+        </div>
+
+        <!-- RIGA INTERMEDIA: BUS TIE 1 - 4 -->
+        <div class="bg-[#1a1918] p-2.5 rounded-lg border border-stone-700/70 mb-3">
+          <div class="flex justify-between items-center mb-1.5">
+            <span class="font-avionics text-[10px] font-bold text-stone-300">BUS TIE (BTB 1 - 4)</span>
+            <span id="ssb-panel-badge" class="font-avionics text-[10px] px-1.5 py-0.5 rounded bg-stone-800 text-stone-300">SSB: CHIUSO</span>
+          </div>
+          <div class="grid grid-cols-4 gap-2">
+            <div class="flex flex-col items-center">
+              <span class="font-avionics text-[10px] text-stone-400 mb-1">1</span>
+              <button onclick="toggleBusTie(1)" class="korry-btn w-full p-1 flex flex-col gap-1">
+                <div id="ann-btb1-isln" class="korry-legend-top ann-off">ISLN</div>
+                <div id="ann-btb1-auto" class="korry-legend-bot ann-green">AUTO</div>
+              </button>
+            </div>
+            <div class="flex flex-col items-center">
+              <span class="font-avionics text-[10px] text-stone-400 mb-1">2</span>
+              <button onclick="toggleBusTie(2)" class="korry-btn w-full p-1 flex flex-col gap-1">
+                <div id="ann-btb2-isln" class="korry-legend-top ann-off">ISLN</div>
+                <div id="ann-btb2-auto" class="korry-legend-bot ann-green">AUTO</div>
+              </button>
+            </div>
+            <div class="flex flex-col items-center">
+              <span class="font-avionics text-[10px] text-stone-400 mb-1">3</span>
+              <button onclick="toggleBusTie(3)" class="korry-btn w-full p-1 flex flex-col gap-1">
+                <div id="ann-btb3-isln" class="korry-legend-top ann-off">ISLN</div>
+                <div id="ann-btb3-auto" class="korry-legend-bot ann-green">AUTO</div>
+              </button>
+            </div>
+            <div class="flex flex-col items-center">
+              <span class="font-avionics text-[10px] text-stone-400 mb-1">4</span>
+              <button onclick="toggleBusTie(4)" class="korry-btn w-full p-1 flex flex-col gap-1">
+                <div id="ann-btb4-isln" class="korry-legend-top ann-off">ISLN</div>
+                <div id="ann-btb4-auto" class="korry-legend-bot ann-green">AUTO</div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGA INFERIORE: GEN CONT 1 - 4 & DISACCOPPIAMENTO MECCANICO IDG 1 - 4 -->
+        <div class="bg-[#1a1918] p-2.5 rounded-lg border border-stone-700/70">
+          <div class="flex justify-between items-center mb-1.5">
+            <span class="font-avionics text-[10px] font-bold text-stone-300">GEN CONT (GCB 1 - 4)</span>
+            <span class="font-avionics text-[10px] text-stone-400">90 kVA IDG</span>
+          </div>
+          <div class="grid grid-cols-4 gap-2 mb-3">
+            <div class="flex flex-col items-center">
+              <span class="font-avionics text-[10px] text-stone-400 mb-1">1</span>
+              <button onclick="toggleGenCont(1)" class="korry-btn w-full p-1 flex flex-col gap-1">
+                <div id="ann-gcb1-on" class="korry-legend-top ann-off">ON</div>
+                <div id="ann-gcb1-off" class="korry-legend-bot ann-amber">OFF</div>
+              </button>
+            </div>
+            <div class="flex flex-col items-center">
+              <span class="font-avionics text-[10px] text-stone-400 mb-1">2</span>
+              <button onclick="toggleGenCont(2)" class="korry-btn w-full p-1 flex flex-col gap-1">
+                <div id="ann-gcb2-on" class="korry-legend-top ann-off">ON</div>
+                <div id="ann-gcb2-off" class="korry-legend-bot ann-amber">OFF</div>
+              </button>
+            </div>
+            <div class="flex flex-col items-center">
+              <span class="font-avionics text-[10px] text-stone-400 mb-1">3</span>
+              <button onclick="toggleGenCont(3)" class="korry-btn w-full p-1 flex flex-col gap-1">
+                <div id="ann-gcb3-on" class="korry-legend-top ann-off">ON</div>
+                <div id="ann-gcb3-off" class="korry-legend-bot ann-amber">OFF</div>
+              </button>
+            </div>
+            <div class="flex flex-col items-center">
+              <span class="font-avionics text-[10px] text-stone-400 mb-1">4</span>
+              <button onclick="toggleGenCont(4)" class="korry-btn w-full p-1 flex flex-col gap-1">
+                <div id="ann-gcb4-on" class="korry-legend-top ann-off">ON</div>
+                <div id="ann-gcb4-off" class="korry-legend-bot ann-amber">OFF</div>
+              </button>
+            </div>
+          </div>
+
+          <!-- DISACCOPPIAMENTO MECCANICO IDG 1 - 4 CON SPORTELLINO ROSSO -->
+          <div class="flex justify-between items-center mb-1.5 pt-2 border-t border-stone-800">
+            <span class="font-avionics text-[10px] font-bold text-stone-300">DISACCOPPIAMENTO IDG</span>
+            <span class="font-avionics text-[9px] text-red-400">1° SBLOCCA • 2° DISACCOPPIA</span>
+          </div>
+          <div class="grid grid-cols-4 gap-2">
+            <!-- Drive 1 -->
+            <div class="flex flex-col items-center">
+              <div class="guard-cover w-full">
+                <div id="guard-1" onclick="openGuard(1)" class="guard-flap">SBLOCCA 1</div>
+                <button onclick="disconnectIdg(1)" class="korry-btn w-full p-1 flex flex-col gap-1">
+                  <div id="ann-drv1" class="korry-legend-top ann-off">DRIVE</div>
+                  <div class="korry-legend-bot text-[8px] text-red-400 bg-black/50">DISACCOPPIA</div>
+                </button>
+              </div>
+            </div>
+            <!-- Drive 2 -->
+            <div class="flex flex-col items-center">
+              <div class="guard-cover w-full">
+                <div id="guard-2" onclick="openGuard(2)" class="guard-flap">SBLOCCA 2</div>
+                <button onclick="disconnectIdg(2)" class="korry-btn w-full p-1 flex flex-col gap-1">
+                  <div id="ann-drv2" class="korry-legend-top ann-off">DRIVE</div>
+                  <div class="korry-legend-bot text-[8px] text-red-400 bg-black/50">DISACCOPPIA</div>
+                </button>
+              </div>
+            </div>
+            <!-- Drive 3 -->
+            <div class="flex flex-col items-center">
+              <div class="guard-cover w-full">
+                <div id="guard-3" onclick="openGuard(3)" class="guard-flap">SBLOCCA 3</div>
+                <button onclick="disconnectIdg(3)" class="korry-btn w-full p-1 flex flex-col gap-1">
+                  <div id="ann-drv3" class="korry-legend-top ann-off">DRIVE</div>
+                  <div class="korry-legend-bot text-[8px] text-red-400 bg-black/50">DISACCOPPIA</div>
+                </button>
+              </div>
+            </div>
+            <!-- Drive 4 -->
+            <div class="flex flex-col items-center">
+              <div class="guard-cover w-full">
+                <div id="guard-4" onclick="openGuard(4)" class="guard-flap">SBLOCCA 4</div>
+                <button onclick="disconnectIdg(4)" class="korry-btn w-full p-1 flex flex-col gap-1">
+                  <div id="ann-drv4" class="korry-legend-top ann-off">DRIVE</div>
+                  <div class="korry-legend-bot text-[8px] text-red-400 bg-black/50">DISACCOPPIA</div>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- COLONNA CENTRALE: DIAGRAMMA SINOTTICO EICAS INTERATTIVO (5 colonne su 12) -->
+    <section class="xl:col-span-5 flex flex-col">
+      <div class="eicas-screen p-3 sm:p-4 flex-1 flex flex-col justify-between">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2 px-1">
+          <div class="flex items-center gap-2.5">
+            <span class="font-avionics text-sm sm:text-base font-bold text-cyan-400 tracking-wider">SINOTTICO EICAS • ELEC</span>
+            <span id="synoptic-mode-label" class="font-avionics text-[11px] px-2 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-700/50">PARALLELO NORMALE</span>
+          </div>
+          <div class="flex items-center gap-3 font-avionics text-[10px]">
+            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#00e676] inline-block"></span>ALIMENTATO</span>
+            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#64748b] inline-block"></span>SPENTO</span>
+            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#ffab00] inline-block"></span>GUASTO/ISLN</span>
+          </div>
+        </div>
+
+        <!-- DIAGRAMMA VETTORIALE SVG -->
+        <div class="w-full overflow-x-auto my-auto">
+          <svg id="eicas-svg" viewBox="0 0 960 555" class="w-full h-auto min-w-[640px] select-none">
+            <!-- ================= SEZIONE SUPERIORE: EXT PWR & GENERATORI APU ================= -->
+            <!-- EXT PWR 1 -->
+            <g id="svg-ext1">
+              <rect x="165" y="12" width="110" height="44" rx="4" fill="#0d131c" stroke="#475569" stroke-width="2" id="box-ext1"/>
+              <text x="220" y="29" text-anchor="middle" fill="#00e5ff" font-family="JetBrains Mono" font-size="11" font-weight="700">EXT PWR 1</text>
+              <text x="220" y="46" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="10.5" id="val-ext1">--- V  -- Hz</text>
+              <line x1="220" y1="56" x2="220" y2="78" stroke="#475569" stroke-width="2.5" id="line-ext1-top"/>
+              <!-- EPC 1 -->
+              <g id="sw-epc1" transform="translate(220, 90)">
+                <rect x="-11" y="-11" width="22" height="22" rx="3" fill="#050709" stroke="#64748b" stroke-width="2" id="sw-epc1-box"/>
+                <line x1="0" y1="-8" x2="0" y2="8" stroke="#00e676" stroke-width="2.5" id="sw-epc1-bar"/>
+                <text x="-16" y="4" text-anchor="end" fill="#94a3b8" font-family="JetBrains Mono" font-size="9">EPC 1</text>
+              </g>
+              <line x1="220" y1="102" x2="220" y2="142" stroke="#475569" stroke-width="2.5" id="line-ext1-bot"/>
+            </g>
+
+            <!-- APU GEN 1 -->
+            <g id="svg-apu1">
+              <rect x="305" y="12" width="110" height="44" rx="4" fill="#0d131c" stroke="#475569" stroke-width="2" id="box-apu1"/>
+              <text x="360" y="29" text-anchor="middle" fill="#00e5ff" font-family="JetBrains Mono" font-size="11" font-weight="700">APU GEN 1</text>
+              <text x="360" y="46" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="10.5" id="val-apu1">--- V  -- kVA</text>
+              <line x1="360" y1="56" x2="360" y2="78" stroke="#475569" stroke-width="2.5" id="line-apu1-top"/>
+              <!-- APB 1 -->
+              <g id="sw-apb1" transform="translate(360, 90)">
+                <rect x="-11" y="-11" width="22" height="22" rx="3" fill="#050709" stroke="#64748b" stroke-width="2" id="sw-apb1-box"/>
+                <line x1="0" y1="-8" x2="0" y2="8" stroke="#00e676" stroke-width="2.5" id="sw-apb1-bar"/>
+                <text x="16" y="4" text-anchor="start" fill="#94a3b8" font-family="JetBrains Mono" font-size="9">APB 1</text>
+              </g>
+              <line x1="360" y1="102" x2="360" y2="142" stroke="#475569" stroke-width="2.5" id="line-apu1-bot"/>
+            </g>
+
+            <!-- GROUND HANDLING BUS (GND HDL BUS) -->
+            <g id="svg-gnd-hdl">
+              <line x1="122" y1="118" x2="220" y2="118" stroke="#475569" stroke-width="2" stroke-dasharray="4 2" id="line-gnd-hdl"/>
+              <rect x="14" y="100" width="112" height="34" rx="4" fill="#0d131c" stroke="#475569" stroke-width="1.8" id="box-gnd-hdl"/>
+              <text x="70" y="114" text-anchor="middle" fill="#00e5ff" font-family="JetBrains Mono" font-size="9.5" font-weight="700">GND HDL BUS</text>
+              <text x="70" y="127" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="8.5" id="val-gnd-hdl">SPENTO</text>
+            </g>
+
+            <!-- APU GEN 2 -->
+            <g id="svg-apu2">
+              <rect x="545" y="12" width="110" height="44" rx="4" fill="#0d131c" stroke="#475569" stroke-width="2" id="box-apu2"/>
+              <text x="600" y="29" text-anchor="middle" fill="#00e5ff" font-family="JetBrains Mono" font-size="11" font-weight="700">APU GEN 2</text>
+              <text x="600" y="46" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="10.5" id="val-apu2">--- V  -- kVA</text>
+              <line x1="600" y1="56" x2="600" y2="78" stroke="#475569" stroke-width="2.5" id="line-apu2-top"/>
+              <!-- APB 2 -->
+              <g id="sw-apb2" transform="translate(600, 90)">
+                <rect x="-11" y="-11" width="22" height="22" rx="3" fill="#050709" stroke="#64748b" stroke-width="2" id="sw-apb2-box"/>
+                <line x1="0" y1="-8" x2="0" y2="8" stroke="#00e676" stroke-width="2.5" id="sw-apb2-bar"/>
+                <text x="-16" y="4" text-anchor="end" fill="#94a3b8" font-family="JetBrains Mono" font-size="9">APB 2</text>
+              </g>
+              <line x1="600" y1="102" x2="600" y2="142" stroke="#475569" stroke-width="2.5" id="line-apu2-bot"/>
+            </g>
+
+            <!-- EXT PWR 2 -->
+            <g id="svg-ext2">
+              <rect x="685" y="12" width="110" height="44" rx="4" fill="#0d131c" stroke="#475569" stroke-width="2" id="box-ext2"/>
+              <text x="740" y="29" text-anchor="middle" fill="#00e5ff" font-family="JetBrains Mono" font-size="11" font-weight="700">EXT PWR 2</text>
+              <text x="740" y="46" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="10.5" id="val-ext2">--- V  -- Hz</text>
+              <line x1="740" y1="56" x2="740" y2="78" stroke="#475569" stroke-width="2.5" id="line-ext2-top"/>
+              <!-- EPC 2 -->
+              <g id="sw-epc2" transform="translate(740, 90)">
+                <rect x="-11" y="-11" width="22" height="22" rx="3" fill="#050709" stroke="#64748b" stroke-width="2" id="sw-epc2-box"/>
+                <line x1="0" y1="-8" x2="0" y2="8" stroke="#00e676" stroke-width="2.5" id="sw-epc2-bar"/>
+                <text x="16" y="4" text-anchor="start" fill="#94a3b8" font-family="JetBrains Mono" font-size="9">EPC 2</text>
+              </g>
+              <line x1="740" y1="102" x2="740" y2="142" stroke="#475569" stroke-width="2.5" id="line-ext2-bot"/>
+            </g>
+
+            <!-- ================= SYNCHRONOUS TIE BUS (L & R) + SSB ================= -->
+            <line x1="130" y1="142" x2="452" y2="142" stroke="#475569" stroke-width="4" id="sync-bus-left"/>
+            <text x="132" y="134" fill="#00e5ff" font-family="JetBrains Mono" font-size="9.5" font-weight="700">SYNC BUS SINISTRA (L)</text>
+
+            <line x1="508" y1="142" x2="830" y2="142" stroke="#475569" stroke-width="4" id="sync-bus-right"/>
+            <text x="828" y="134" text-anchor="end" fill="#00e5ff" font-family="JetBrains Mono" font-size="9.5" font-weight="700">SYNC BUS DESTRA (R)</text>
+
+            <!-- SPLIT SYSTEM BREAKER (SSB) -->
+            <g id="sw-ssb" transform="translate(480, 142)">
+              <rect x="-26" y="-14" width="52" height="28" rx="4" fill="#050709" stroke="#64748b" stroke-width="2" id="sw-ssb-box"/>
+              <line x1="-18" y1="0" x2="18" y2="0" stroke="#00e676" stroke-width="3" id="sw-ssb-bar"/>
+              <text x="0" y="-19" text-anchor="middle" fill="#e2e8f0" font-family="JetBrains Mono" font-size="10" font-weight="700">SSB</text>
+              <text x="0" y="25" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="9" id="lbl-ssb-state">CHIUSO</text>
+            </g>
+
+            <!-- ================= 4 CANALI: BTB -> AC BUS -> GCB -> IDG & TRU -> DC BUS ================= -->
+            <!-- CANALE 1 -->
+            <g id="channel-1">
+              <line x1="130" y1="142" x2="130" y2="166" stroke="#475569" stroke-width="2.5" id="line-btb1-top"/>
+              <g transform="translate(130, 178)">
+                <rect x="-11" y="-11" width="22" height="22" rx="3" fill="#050709" stroke="#64748b" stroke-width="2" id="sw-btb1-box"/>
+                <line x1="0" y1="-8" x2="0" y2="8" stroke="#00e676" stroke-width="2.5" id="sw-btb1-bar"/>
+                <text x="-15" y="4" text-anchor="end" fill="#94a3b8" font-family="JetBrains Mono" font-size="9">BTB 1</text>
+              </g>
+              <line x1="130" y1="190" x2="130" y2="214" stroke="#475569" stroke-width="2.5" id="line-btb1-bot"/>
+
+              <rect x="65" y="214" width="130" height="32" rx="4" fill="#0d131c" stroke="#475569" stroke-width="2.5" id="box-ac1"/>
+              <text x="130" y="228" text-anchor="middle" fill="#e2e8f0" font-family="JetBrains Mono" font-size="11" font-weight="700">AC BUS 1</text>
+              <text x="130" y="241" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="10" id="val-ac1">0V • 0Hz</text>
+
+              <line x1="130" y1="246" x2="130" y2="268" stroke="#475569" stroke-width="2.5" id="line-gcb1-top"/>
+              <g transform="translate(130, 280)">
+                <rect x="-11" y="-11" width="22" height="22" rx="3" fill="#050709" stroke="#64748b" stroke-width="2" id="sw-gcb1-box"/>
+                <line x1="0" y1="-8" x2="0" y2="8" stroke="#00e676" stroke-width="2.5" id="sw-gcb1-bar"/>
+                <text x="-15" y="4" text-anchor="end" fill="#94a3b8" font-family="JetBrains Mono" font-size="9">GCB 1</text>
+              </g>
+              <line x1="130" y1="292" x2="130" y2="312" stroke="#475569" stroke-width="2.5" id="line-gcb1-bot"/>
+
+              <rect x="65" y="312" width="130" height="58" rx="5" fill="#0d131c" stroke="#475569" stroke-width="2" id="box-idg1"/>
+              <text x="130" y="327" text-anchor="middle" fill="#00e5ff" font-family="JetBrains Mono" font-size="11" font-weight="700">IDG 1</text>
+              <text x="130" y="342" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="10.5" id="val-idg1-kw">0 kVA • 0V</text>
+              <text x="130" y="357" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="9.5" id="val-idg1-oil">OLIO 72°C • NORM</text>
+
+              <line x1="130" y1="370" x2="130" y2="388" stroke="#475569" stroke-width="2" id="line-tr1-top"/>
+              <rect x="92" y="388" width="76" height="28" rx="3" fill="#0d131c" stroke="#475569" stroke-width="1.8" id="box-tr1"/>
+              <text x="130" y="401" text-anchor="middle" fill="#00e5ff" font-family="JetBrains Mono" font-size="10" font-weight="700">TRU 1</text>
+              <text x="130" y="412" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="9" id="val-tr1">0 A</text>
+              <line x1="130" y1="416" x2="130" y2="434" stroke="#475569" stroke-width="2" id="line-tr1-bot"/>
+
+              <rect x="70" y="434" width="120" height="30" rx="4" fill="#0d131c" stroke="#475569" stroke-width="2" id="box-dc1"/>
+              <text x="130" y="448" text-anchor="middle" fill="#e2e8f0" font-family="JetBrains Mono" font-size="10.5" font-weight="700">DC BUS 1</text>
+              <text x="130" y="459" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="9.5" id="val-dc1">0.0 V</text>
+            </g>
+
+            <!-- CANALE 2 -->
+            <g id="channel-2">
+              <line x1="363" y1="142" x2="363" y2="166" stroke="#475569" stroke-width="2.5" id="line-btb2-top"/>
+              <g transform="translate(363, 178)">
+                <rect x="-11" y="-11" width="22" height="22" rx="3" fill="#050709" stroke="#64748b" stroke-width="2" id="sw-btb2-box"/>
+                <line x1="0" y1="-8" x2="0" y2="8" stroke="#00e676" stroke-width="2.5" id="sw-btb2-bar"/>
+                <text x="-15" y="4" text-anchor="end" fill="#94a3b8" font-family="JetBrains Mono" font-size="9">BTB 2</text>
+              </g>
+              <line x1="363" y1="190" x2="363" y2="214" stroke="#475569" stroke-width="2.5" id="line-btb2-bot"/>
+
+              <rect x="298" y="214" width="130" height="32" rx="4" fill="#0d131c" stroke="#475569" stroke-width="2.5" id="box-ac2"/>
+              <text x="363" y="228" text-anchor="middle" fill="#e2e8f0" font-family="JetBrains Mono" font-size="11" font-weight="700">AC BUS 2</text>
+              <text x="363" y="241" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="10" id="val-ac2">0V • 0Hz</text>
+
+              <line x1="363" y1="246" x2="363" y2="268" stroke="#475569" stroke-width="2.5" id="line-gcb2-top"/>
+              <g transform="translate(363, 280)">
+                <rect x="-11" y="-11" width="22" height="22" rx="3" fill="#050709" stroke="#64748b" stroke-width="2" id="sw-gcb2-box"/>
+                <line x1="0" y1="-8" x2="0" y2="8" stroke="#00e676" stroke-width="2.5" id="sw-gcb2-bar"/>
+                <text x="-15" y="4" text-anchor="end" fill="#94a3b8" font-family="JetBrains Mono" font-size="9">GCB 2</text>
+              </g>
+              <line x1="363" y1="292" x2="363" y2="312" stroke="#475569" stroke-width="2.5" id="line-gcb2-bot"/>
+
+              <rect x="298" y="312" width="130" height="58" rx="5" fill="#0d131c" stroke="#475569" stroke-width="2" id="box-idg2"/>
+              <text x="363" y="327" text-anchor="middle" fill="#00e5ff" font-family="JetBrains Mono" font-size="11" font-weight="700">IDG 2</text>
+              <text x="363" y="342" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="10.5" id="val-idg2-kw">0 kVA • 0V</text>
+              <text x="363" y="357" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="9.5" id="val-idg2-oil">OLIO 74°C • NORM</text>
+
+              <line x1="363" y1="370" x2="363" y2="388" stroke="#475569" stroke-width="2" id="line-tr2-top"/>
+              <rect x="325" y="388" width="76" height="28" rx="3" fill="#0d131c" stroke="#475569" stroke-width="1.8" id="box-tr2"/>
+              <text x="363" y="401" text-anchor="middle" fill="#00e5ff" font-family="JetBrains Mono" font-size="10" font-weight="700">TRU 2</text>
+              <text x="363" y="412" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="9" id="val-tr2">0 A</text>
+              <line x1="363" y1="416" x2="363" y2="434" stroke="#475569" stroke-width="2" id="line-tr2-bot"/>
+
+              <rect x="303" y="434" width="120" height="30" rx="4" fill="#0d131c" stroke="#475569" stroke-width="2" id="box-dc2"/>
+              <text x="363" y="448" text-anchor="middle" fill="#e2e8f0" font-family="JetBrains Mono" font-size="10.5" font-weight="700">DC BUS 2</text>
+              <text x="363" y="459" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="9.5" id="val-dc2">0.0 V</text>
+            </g>
+
+            <!-- CANALE 3 -->
+            <g id="channel-3">
+              <line x1="597" y1="142" x2="597" y2="166" stroke="#475569" stroke-width="2.5" id="line-btb3-top"/>
+              <g transform="translate(597, 178)">
+                <rect x="-11" y="-11" width="22" height="22" rx="3" fill="#050709" stroke="#64748b" stroke-width="2" id="sw-btb3-box"/>
+                <line x1="0" y1="-8" x2="0" y2="8" stroke="#00e676" stroke-width="2.5" id="sw-btb3-bar"/>
+                <text x="15" y="4" text-anchor="start" fill="#94a3b8" font-family="JetBrains Mono" font-size="9">BTB 3</text>
+              </g>
+              <line x1="597" y1="190" x2="597" y2="214" stroke="#475569" stroke-width="2.5" id="line-btb3-bot"/>
+
+              <rect x="532" y="214" width="130" height="32" rx="4" fill="#0d131c" stroke="#475569" stroke-width="2.5" id="box-ac3"/>
+              <text x="597" y="228" text-anchor="middle" fill="#e2e8f0" font-family="JetBrains Mono" font-size="11" font-weight="700">AC BUS 3</text>
+              <text x="597" y="241" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="10" id="val-ac3">0V • 0Hz</text>
+
+              <line x1="597" y1="246" x2="597" y2="268" stroke="#475569" stroke-width="2.5" id="line-gcb3-top"/>
+              <g transform="translate(597, 280)">
+                <rect x="-11" y="-11" width="22" height="22" rx="3" fill="#050709" stroke="#64748b" stroke-width="2" id="sw-gcb3-box"/>
+                <line x1="0" y1="-8" x2="0" y2="8" stroke="#00e676" stroke-width="2.5" id="sw-gcb3-bar"/>
+                <text x="15" y="4" text-anchor="start" fill="#94a3b8" font-family="JetBrains Mono" font-size="9">GCB 3</text>
+              </g>
+              <line x1="597" y1="292" x2="597" y2="312" stroke="#475569" stroke-width="2.5" id="line-gcb3-bot"/>
+
+              <rect x="532" y="312" width="130" height="58" rx="5" fill="#0d131c" stroke="#475569" stroke-width="2" id="box-idg3"/>
+              <text x="597" y="327" text-anchor="middle" fill="#00e5ff" font-family="JetBrains Mono" font-size="11" font-weight="700">IDG 3</text>
+              <text x="597" y="342" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="10.5" id="val-idg3-kw">0 kVA • 0V</text>
+              <text x="597" y="357" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="9.5" id="val-idg3-oil">OLIO 71°C • NORM</text>
+
+              <line x1="597" y1="370" x2="597" y2="388" stroke="#475569" stroke-width="2" id="line-tr3-top"/>
+              <rect x="559" y="388" width="76" height="28" rx="3" fill="#0d131c" stroke="#475569" stroke-width="1.8" id="box-tr3"/>
+              <text x="597" y="401" text-anchor="middle" fill="#00e5ff" font-family="JetBrains Mono" font-size="10" font-weight="700">TRU 3</text>
+              <text x="597" y="412" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="9" id="val-tr3">0 A</text>
+              <line x1="597" y1="416" x2="597" y2="434" stroke="#475569" stroke-width="2" id="line-tr3-bot"/>
+
+              <rect x="537" y="434" width="120" height="30" rx="4" fill="#0d131c" stroke="#475569" stroke-width="2" id="box-dc3"/>
+              <text x="597" y="448" text-anchor="middle" fill="#e2e8f0" font-family="JetBrains Mono" font-size="10.5" font-weight="700">DC BUS 3</text>
+              <text x="597" y="459" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="9.5" id="val-dc3">0.0 V</text>
+            </g>
+
+            <!-- CANALE 4 -->
+            <g id="channel-4">
+              <line x1="830" y1="142" x2="830" y2="166" stroke="#475569" stroke-width="2.5" id="line-btb4-top"/>
+              <g transform="translate(830, 178)">
+                <rect x="-11" y="-11" width="22" height="22" rx="3" fill="#050709" stroke="#64748b" stroke-width="2" id="sw-btb4-box"/>
+                <line x1="0" y1="-8" x2="0" y2="8" stroke="#00e676" stroke-width="2.5" id="sw-btb4-bar"/>
+                <text x="15" y="4" text-anchor="start" fill="#94a3b8" font-family="JetBrains Mono" font-size="9">BTB 4</text>
+              </g>
+              <line x1="830" y1="190" x2="830" y2="214" stroke="#475569" stroke-width="2.5" id="line-btb4-bot"/>
+
+              <rect x="765" y="214" width="130" height="32" rx="4" fill="#0d131c" stroke="#475569" stroke-width="2.5" id="box-ac4"/>
+              <text x="830" y="228" text-anchor="middle" fill="#e2e8f0" font-family="JetBrains Mono" font-size="11" font-weight="700">AC BUS 4</text>
+              <text x="830" y="241" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="10" id="val-ac4">0V • 0Hz</text>
+
+              <line x1="830" y1="246" x2="830" y2="268" stroke="#475569" stroke-width="2.5" id="line-gcb4-top"/>
+              <g transform="translate(830, 280)">
+                <rect x="-11" y="-11" width="22" height="22" rx="3" fill="#050709" stroke="#64748b" stroke-width="2" id="sw-gcb4-box"/>
+                <line x1="0" y1="-8" x2="0" y2="8" stroke="#00e676" stroke-width="2.5" id="sw-gcb4-bar"/>
+                <text x="15" y="4" text-anchor="start" fill="#94a3b8" font-family="JetBrains Mono" font-size="9">GCB 4</text>
+              </g>
+              <line x1="830" y1="292" x2="830" y2="312" stroke="#475569" stroke-width="2.5" id="line-gcb4-bot"/>
+
+              <rect x="765" y="312" width="130" height="58" rx="5" fill="#0d131c" stroke="#475569" stroke-width="2" id="box-idg4"/>
+              <text x="830" y="327" text-anchor="middle" fill="#00e5ff" font-family="JetBrains Mono" font-size="11" font-weight="700">IDG 4</text>
+              <text x="830" y="342" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="10.5" id="val-idg4-kw">0 kVA • 0V</text>
+              <text x="830" y="357" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="9.5" id="val-idg4-oil">OLIO 73°C • NORM</text>
+
+              <line x1="830" y1="370" x2="830" y2="388" stroke="#475569" stroke-width="2" id="line-tr4-top"/>
+              <rect x="792" y="388" width="76" height="28" rx="3" fill="#0d131c" stroke="#475569" stroke-width="1.8" id="box-tr4"/>
+              <text x="830" y="401" text-anchor="middle" fill="#00e5ff" font-family="JetBrains Mono" font-size="10" font-weight="700">TRU 4</text>
+              <text x="830" y="412" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="9" id="val-tr4">0 A</text>
+              <line x1="830" y1="416" x2="830" y2="434" stroke="#475569" stroke-width="2" id="line-tr4-bot"/>
+
+              <rect x="770" y="434" width="120" height="30" rx="4" fill="#0d131c" stroke="#475569" stroke-width="2" id="box-dc4"/>
+              <text x="830" y="448" text-anchor="middle" fill="#e2e8f0" font-family="JetBrains Mono" font-size="10.5" font-weight="700">DC BUS 4</text>
+              <text x="830" y="459" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="9.5" id="val-dc4">0.0 V</text>
+            </g>
+
+            <!-- ================= RELÈ DI ISOLAMENTO DC (DC IR 1-2, 2-3, 3-4) ================= -->
+            <line x1="190" y1="449" x2="303" y2="449" stroke="#475569" stroke-width="2" id="line-dcir12"/>
+            <g transform="translate(246, 449)">
+              <rect x="-14" y="-8" width="28" height="16" rx="2" fill="#050709" stroke="#64748b" stroke-width="1.5" id="sw-dcir12-box"/>
+              <line x1="-10" y1="0" x2="10" y2="0" stroke="#00e676" stroke-width="2" id="sw-dcir12-bar"/>
+              <text x="0" y="-11" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="8">DC IR</text>
+            </g>
+
+            <line x1="423" y1="449" x2="537" y2="449" stroke="#475569" stroke-width="2" id="line-dcir23"/>
+            <g transform="translate(480, 449)">
+              <rect x="-14" y="-8" width="28" height="16" rx="2" fill="#050709" stroke="#64748b" stroke-width="1.5" id="sw-dcir23-box"/>
+              <line x1="-10" y1="0" x2="10" y2="0" stroke="#00e676" stroke-width="2" id="sw-dcir23-bar"/>
+              <text x="0" y="-11" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="8">DC IR</text>
+            </g>
+
+            <line x1="657" y1="449" x2="770" y2="449" stroke="#475569" stroke-width="2" id="line-dcir34"/>
+            <g transform="translate(713, 449)">
+              <rect x="-14" y="-8" width="28" height="16" rx="2" fill="#050709" stroke="#64748b" stroke-width="1.5" id="sw-dcir34-box"/>
+              <line x1="-10" y1="0" x2="10" y2="0" stroke="#00e676" stroke-width="2" id="sw-dcir34-bar"/>
+              <text x="0" y="-11" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="8">DC IR</text>
+            </g>
+
+            <!-- ================= SISTEMA STANDBY & BATTERIE (IN BASSO) ================= -->
+            <rect x="65" y="490" width="170" height="46" rx="4" fill="#0d131c" stroke="#475569" stroke-width="2" id="box-bat"/>
+            <text x="150" y="506" text-anchor="middle" fill="#00e5ff" font-family="JetBrains Mono" font-size="10" font-weight="700">BATTERIE MAIN &amp; APU</text>
+            <text x="150" y="523" text-anchor="middle" fill="#00e676" font-family="JetBrains Mono" font-size="10" id="val-bat">28.0V • 100% (30m)</text>
+
+            <line x1="235" y1="513" x2="298" y2="513" stroke="#475569" stroke-width="2" id="line-bat-inv"/>
+
+            <rect x="298" y="490" width="125" height="46" rx="4" fill="#0d131c" stroke="#475569" stroke-width="2" id="box-inv"/>
+            <text x="360" y="506" text-anchor="middle" fill="#00e5ff" font-family="JetBrains Mono" font-size="10" font-weight="700">STATIC INVERTER</text>
+            <text x="360" y="523" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="10" id="val-inv">STANDBY</text>
+
+            <line x1="423" y1="513" x2="495" y2="513" stroke="#475569" stroke-width="2" id="line-inv-stby"/>
+            <path d="M 555 246 L 555 490" stroke="#475569" stroke-width="1.6" stroke-dasharray="3 3" fill="none" id="line-ac3-stby"/>
+
+            <rect x="495" y="490" width="150" height="46" rx="4" fill="#0d131c" stroke="#475569" stroke-width="2" id="box-ac-stby"/>
+            <text x="570" y="506" text-anchor="middle" fill="#e2e8f0" font-family="JetBrains Mono" font-size="10" font-weight="700">AC STANDBY BUS</text>
+            <text x="570" y="523" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="10" id="val-ac-stby">0V • SPENTO</text>
+
+            <line x1="645" y1="513" x2="715" y2="513" stroke="#475569" stroke-width="2" id="line-stby-dc"/>
+
+            <rect x="715" y="490" width="175" height="46" rx="4" fill="#0d131c" stroke="#475569" stroke-width="2" id="box-dc-stby"/>
+            <text x="802" y="506" text-anchor="middle" fill="#e2e8f0" font-family="JetBrains Mono" font-size="10" font-weight="700">DC STANDBY BUS</text>
+            <text x="802" y="523" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="10" id="val-dc-stby">0.0V • SPENTO</text>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- COLONNA DESTRA: INIETTORE GUASTI, MESSAGGI EICAS E DIAGNOSTICA QRH (3 colonne su 12) -->
+    <section class="xl:col-span-3 flex flex-col gap-3">
+      
+      <!-- INIETTORE DI GUASTI -->
+      <div class="bg-[#161a23] border border-slate-700/80 rounded-xl p-3 shadow-lg">
+        <div class="flex items-center justify-between mb-2 border-b border-slate-800 pb-1.5">
+          <span class="text-xs font-avionics font-bold text-amber-400">INIETTORE DI GUASTI</span>
+          <button onclick="clearAllFaults()" class="text-[10px] font-avionics px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 transition">Reset Tutti i Guasti</button>
+        </div>
+        <div class="flex flex-col gap-1.5 text-[11px] font-avionics">
+          <button onclick="toggleFault('idgOil2')" id="flt-idgOil2" class="flt-btn p-1.5 rounded border text-left transition">1. Sovratemperatura Olio IDG 2</button>
+          <button onclick="toggleFault('idgFail1')" id="flt-idgFail1" class="flt-btn p-1.5 rounded border text-left transition">2. Piantata Generatore IDG 1</button>
+          <button onclick="toggleFault('acShort2')" id="flt-acShort2" class="flt-btn p-1.5 rounded border text-left transition">3. Corto Circuito su AC BUS 2</button>
+          <button onclick="toggleFault('truFail3')" id="flt-truFail3" class="flt-btn p-1.5 rounded border text-left transition">4. Avaria TRU 3</button>
+          <button onclick="toggleFault('ssbFailOpen')" id="flt-ssbFailOpen" class="flt-btn p-1.5 rounded border text-left transition">5. SSB Bloccato Aperto</button>
+        </div>
+      </div>
+
+      <!-- SCHERMO MESSAGGI EICAS IN TEMPO REALE -->
+      <div class="eicas-screen p-3 flex flex-col justify-between min-h-[165px]">
+        <div>
+          <div class="flex items-center justify-between border-b border-slate-800 pb-1.5 mb-2">
+            <span class="font-avionics text-xs font-bold text-slate-200">MESSAGGI EICAS</span>
+            <span id="eicas-msg-count" class="font-avionics text-[10px] px-1.5 py-0.5 rounded bg-slate-900 text-slate-400">0 ATTIVI</span>
+          </div>
+          <div id="eicas-messages-list" class="font-avionics text-[11px] space-y-1 max-h-[145px] overflow-y-auto pr-1">
+            <!-- Popolato dinamicamente -->
+          </div>
+        </div>
+        <div class="border-t border-slate-800/80 pt-1 mt-1.5 flex justify-between text-[9.5px] font-avionics text-slate-500">
+          <span>PAGINA 1/1</span>
+          <span>MONITORAGGIO ATA 24</span>
+        </div>
+      </div>
+
+      <!-- ASSISTENTE DIAGNOSTICO & CHECKLIST NON-NORMALE (QRH) -->
+      <div class="bg-[#141821] border border-slate-700/80 rounded-xl p-3 flex-1 flex flex-col justify-between min-h-[210px]">
+        <div>
+          <div class="flex items-center justify-between border-b border-slate-800 pb-1.5 mb-2">
+            <div class="flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+              <span class="font-avionics text-[11px] font-bold text-cyan-400">DIAGNOSTICA &amp; CHECKLIST QRH</span>
+            </div>
+            <span id="qrh-badge" class="font-avionics text-[9.5px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-700/50">NORMALE</span>
+          </div>
+          <div id="qrh-content" class="space-y-2 max-h-[240px] overflow-y-auto pr-1 text-xs">
+            <!-- Popolato dinamicamente -->
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- MODALE DOCUMENTAZIONE TECNICA IN ITALIANO -->
+  <div id="docs-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-[#161b24] border border-slate-600 rounded-2xl max-w-4xl w-full max-h-[88vh] flex flex-col shadow-2xl">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-700">
+        <div>
+          <h2 class="text-base font-bold text-cyan-400 font-avionics">DOCUMENTAZIONE TECNICA • IMPIANTO ELETTRICO B747-400 (ATA 24)</h2>
+          <p class="text-xs text-slate-400">Architettura Split-Parallel, Logica dei Contattori e Struttura del Simulatore</p>
+        </div>
+        <button onclick="toggleDocsModal(false)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-avionics text-xs border border-slate-600">CHIUDI [ESC]</button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4 text-sm text-slate-300 leading-relaxed">
+        
+        <div class="bg-slate-900/80 border border-slate-700/70 rounded-xl p-4">
+          <h3 class="font-avionics text-xs font-bold text-emerald-400 uppercase mb-1.5">1. Architettura Elettrica Split-Parallel (ATA 24-20)</h3>
+          <p class="text-xs text-slate-300">
+            Il Boeing 747-400 adotta una configurazione <strong>Split-Parallel</strong> composta da quattro canali principali in corrente alternata (<strong>AC BUS 1-4</strong>), ciascuno alimentato dal proprio generatore <strong>IDG</strong> (Integrated Drive Generator da 90 kVA, 115V AC, 400 Hz trifase) attraverso il <strong>GCB</strong> (Generator Control Breaker). I quattro bus sono collegati a una <strong>Synchronous Tie Bus</strong> suddivisa in sezione Sinistra (L) e Destra (R) dallo <strong>Split System Breaker (SSB)</strong>, tramite i rispettivi <strong>Bus Tie Breakers (BTB 1-4)</strong>.
+          </p>
+          <ul class="list-disc list-inside text-xs text-slate-300 mt-2 space-y-1">
+            <li><strong>Funzionamento in Parallelo:</strong> Con più IDG attivi e i BTB su <code class="text-emerald-400">AUTO</code>, la Bus Power Control Unit (BPCU) sincronizza fase e frequenza chiudendo BTB e SSB: il carico complessivo dei bus AC viene ripartito equamente tra gli IDG connessi.</li>
+            <li><strong>Isolamento Sorgenti Asincrone:</strong> L'inserimento di una sorgente esterna (<code class="text-cyan-400">EXT PWR 1/2</code>) o di un generatore APU (<code class="text-cyan-400">APU GEN 1/2</code>) comanda l'apertura automatica dell'<strong>SSB</strong> per separare le sezioni L e R ed evitare il parallelo tra fonti non sincronizzabili.</li>
+            <li><strong>Modalità Avvicinamento / Autoland (LAND 3):</strong> Attivando l'avvicinamento automatico, si aprono automaticamente BTB 1, BTB 2, BTB 3 e l'SSB (oltre ai relè DC IR), isolando i canali 1, 2 e 3 per assicurare ridondanza elettrica triplex indipendente ai tre <em>Flight Control Computers</em> (FCC).</li>
+          </ul>
+        </div>
+
+        <div class="bg-slate-900/80 border border-slate-700/70 rounded-xl p-4">
+          <h3 class="font-avionics text-xs font-bold text-cyan-400 uppercase mb-1.5">2. Ground Handling Bus, Rete DC e Sistema Standby (ATA 24-30)</h3>
+          <p class="text-xs text-slate-300">
+            A terra (con sensore peso sulle ruote <code class="text-cyan-400">WOW</code> attivo), il <strong>Ground Handling Bus (GND HDL BUS)</strong> viene alimentato direttamente da EXT PWR 1 o APU GEN 1 per operare portelloni cargo, illuminazione di servizio e rifornimento carburante senza dover energizzare l'intera rete dell'aeromobile.
+          </p>
+          <p class="text-xs text-slate-300 mt-2">
+            La rete in corrente continua a 28V DC è alimentata da quattro unità <strong>TRU 1-4</strong> (da 75 A ciascuna) collegate ai bus <strong>DC BUS 1-4</strong>, interconnessi dai <strong>Relè di Isolamento DC (DC IR)</strong>. In caso di perdita totale dei generatori AC, il sistema <strong>Standby Power</strong> (selettore su <code class="text-emerald-400">AUTO</code> o <code class="text-amber-400">BAT</code>) commuta il <strong>DC Standby Bus</strong> sulle batterie Ni-Cd (Main + APU Battery, autonomia minima 30 minuti) e l'<strong>AC Standby Bus</strong> sullo <strong>Static Inverter</strong>.
+          </p>
+        </div>
+
+        <div class="bg-slate-900/80 border border-slate-700/70 rounded-xl p-4">
+          <h3 class="font-avionics text-xs font-bold text-amber-400 uppercase mb-1.5">3. Architettura Modulare del Simulatore &amp; Logica di Protezione</h3>
+          <p class="text-xs text-slate-300">
+            Il motore di calcolo (<code class="text-amber-300">evaluateElectricalNetwork()</code>) esegue una risoluzione deterministica a grafo ogni volta che viene azionato un comando o iniettato un guasto:
+          </p>
+          <ol class="list-decimal list-inside text-xs text-slate-300 mt-2 space-y-1">
+            <li><strong>Validazione Sorgenti &amp; Guasti:</strong> Controlla lo stato di motori, disaccoppiamento meccanico IDG, unità APU 1-2, disponibilità GPU a terra e guasti iniettati (sovratemperatura olio IDG 2, piantata IDG 1, corto circuito AC BUS 2, avaria TRU 3, SSB bloccato aperto).</li>
+            <li><strong>Logica Contattori &amp; Protezioni:</strong> Applica le regole di apertura automatica dei breaker (es. scatto GCB 2 e BTB 2 su corto circuito AC BUS 2; apertura BTB 1-3 in Autoland; chiusura automatica BTB 1 in caso di piantata IDG 1).</li>
+            <li><strong>Risoluzione Topologica &amp; Bilanciamento Carichi:</strong> Rileva le isole elettriche connesse (BFS), propaga 115V / 400Hz e suddivide il carico in kVA e Ampere tra le sorgenti attive.</li>
+            <li><strong>Motore EICAS &amp; Assistente QRH:</strong> Genera gli avvisi EICAS prioritizzati (<span class="text-red-400 font-bold">WARNING</span>, <span class="text-amber-400 font-bold">CAUTION</span>, <span class="text-cyan-400 font-bold">ADVISORY</span>) e aggiorna in tempo reale lo stato di completamento delle azioni correttive nella checklist QRH.</li>
+          </ol>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- MOTORE LOGICO DEL SIMULATORE (JAVASCRIPT) -->
+  <script>
+    /**
+     * ============================================================================
+     * SIMULATORE IMPIANTO ELETTRICO BOEING 747-400 (ATA 24) - STATO E SOLVER
+     * ============================================================================
+     */
+    const state = {
+      // Stato Velivolo & Propulsione
+      onGround: true,
+      engines: [false, false, false, false], // Motori 1..4 avviati
+      apuUnits: [false, false],             // Unità APU 1 e APU 2 avviate
+      extAvail: [true, true],               // Disponibilità GPU esterna 1 e 2 a terra
+      autoland: false,                      // Modalità Avvicinamento Autoland (LAND 3)
+
+      // Controlli Pannello Overhead P5
+      stbySelector: 'AUTO',                 // 'OFF' | 'AUTO' | 'BAT'
+      extPwrCmd: [false, false],            // Comando ON su EXT PWR 1, 2
+      apuGenCmd: [false, false],            // Comando ON su APU GEN 1, 2
+      busTieAuto: [true, true, true, true], // BTB 1..4 AUTO (true) vs ISLN (false)
+      genContOn: [true, true, true, true],  // GCB 1..4 ON (true) vs OFF (false)
+      idgConnected: [true, true, true, true], // Accoppiamento meccanico IDG (false = disaccoppiato)
+      guardOpen: [false, false, false, false], // Sportellino rosso di protezione sollevato
+
+      // Stato Batterie Ni-Cd
+      batSoc: 100.0,                        // Percentuale carica (autonomia 30 min)
+      batVoltage: 28.0,
+
+      // 5 Guasti Specifici Richiesti
+      faults: {
+        idgOil2: false,    // 1. Sovratemperatura Olio IDG 2 (spia DRIVE 2)
+        idgFail1: false,   // 2. Piantata Generatore IDG 1 (apre GCB 1, chiude BTB 1)
+        acShort2: false,   // 3. Corto Circuito su AC BUS 2 (isola AC BUS 2 e perde TRU 2)
+        truFail3: false,   // 4. Avaria TRU 3 (perdita conversione DC 3, alimentazione via DC IR)
+        ssbFailOpen: false // 5. SSB Bloccato Aperto
+      },
+
+      computed: {}
+    };
+
+    // Carichi elettrici nominali per canale (kVA)
+    const BASE_BUS_LOAD_KVA = [42, 46, 44, 40];
+
+    /**
+     * Risoluzione deterministica della rete elettrica Split-Parallel ATA 24
+     */
+    function evaluateElectricalNetwork() {
+      const c = {
+        extAvail: [state.onGround && state.extAvail[0], state.onGround && state.extAvail[1]],
+        apuAvail: [state.apuUnits[0], state.apuUnits[1]],
+
+        // Stato IDG 1..4
+        idgRunning: [false, false, false, false],
+        idgOilFault: [false, state.faults.idgOil2, false, false],
+        idgFault: [state.faults.idgFail1, false, false, false],
+        idgOilTemp: [72, 74, 71, 73],
+        idgKva: [0, 0, 0, 0],
+        idgVolt: [0, 0, 0, 0],
+
+        // Contattori (true = CHIUSO, false = APERTO)
+        gcb: [false, false, false, false],
+        btb: [false, false, false, false],
+        epc: [false, false],
+        apb: [false, false],
+        ssb: false,
+
+        // Stato Bus AC
+        acBusPowered: [false, false, false, false],
+        acBusVolt: [0, 0, 0, 0],
+        acBusFreq: [0, 0, 0, 0],
+        acBusSource: ['NESSUNA', 'NESSUNA', 'NESSUNA', 'NESSUNA'],
+        syncLeftPowered: false,
+        syncRightPowered: false,
+        gndHdlPowered: false,
+
+        // Stato TRU & DC
+        truPowered: [false, false, false, false],
+        truAmps: [0, 0, 0, 0],
+        dcBusPowered: [false, false, false, false],
+        dcBusVolt: [0, 0, 0, 0],
+        dcIr: [true, true, true],
+
+        // Standby & Batterie
+        acStbyPowered: false,
+        acStbySource: 'SPENTO',
+        dcStbyPowered: false,
+        dcStbySource: 'SPENTO',
+        onBatteryPower: false,
+
+        // Messaggi EICAS & Checklist QRH
+        eicasMessages: [],
+        qrhProcedures: []
+      };
+
+      // --- STADIO 1: Validazione Sorgenti e Parametri IDG ---
+      for (let i = 0; i < 4; i++) {
+        c.idgRunning[i] = state.engines[i] && state.idgConnected[i];
+        if (c.idgOilFault[i] && c.idgRunning[i]) {
+          c.idgOilTemp[i] = 172; // Sovratemperatura critica olio IDG (>165°C)
+        } else if (c.idgRunning[i]) {
+          c.idgOilTemp[i] = 84 + i * 2;
+        } else if (!state.idgConnected[i]) {
+          c.idgOilTemp[i] = 45;
+        }
+      }
+
+      // Se l'aereo è in volo, EXT PWR si scollega fisicamente
+      if (!state.onGround) {
+        state.extPwrCmd = [false, false];
+      }
+
+      // --- STADIO 2: Logica Contattori AC (GCB, EPC, APB, BTB, SSB) ---
+      for (let i = 0; i < 4; i++) {
+        const isShorted = (i === 1 && state.faults.acShort2);
+        if (c.idgRunning[i] && state.genContOn[i] && !c.idgFault[i] && !isShorted) {
+          c.gcb[i] = true;
+        } else {
+          c.gcb[i] = false;
+        }
+      }
+
+      // EPC 1-2 e APB 1-2 (mutuamente esclusivi sullo stesso lato L o R)
+      for (let side = 0; side < 2; side++) {
+        if (c.extAvail[side] && state.extPwrCmd[side]) {
+          c.epc[side] = true;
+          c.apb[side] = false;
+        } else if (c.apuAvail[side] && state.apuGenCmd[side]) {
+          c.apb[side] = true;
+          c.epc[side] = false;
+        }
+      }
+
+      // BTB 1-4 (apertura automatica su corto circuito AC BUS 2 o in modalità Autoland per AC 1-3)
+      for (let i = 0; i < 4; i++) {
+        const isShorted = (i === 1 && state.faults.acShort2);
+        const autolandIso = state.autoland && (i === 0 || i === 1 || i === 2);
+        if (!state.busTieAuto[i] || isShorted || autolandIso) {
+          c.btb[i] = false;
+        } else {
+          c.btb[i] = true;
+        }
+      }
+
+      // Split System Breaker (SSB)
+      // Si chiude solo se tutti i BTB sono chiusi, nessuna sorgente asincrona (EXT/APU) attiva, no Autoland, no guasto SSB
+      const anyNonSyncSource = c.epc[0] || c.epc[1] || c.apb[0] || c.apb[1];
+      const allBtbClosed = c.btb[0] && c.btb[1] && c.btb[2] && c.btb[3];
+      if (!anyNonSyncSource && allBtbClosed && !state.autoland && !state.faults.ssbFailOpen) {
+        c.ssb = true;
+      } else {
+        c.ssb = false;
+      }
+
+      // --- STADIO 3: Risoluzione Topologica Bus AC & Bilanciamento Carichi ---
+      // Nodi: 0=AC1, 1=AC2, 2=AC3, 3=AC4, 4=SYNC_L, 5=SYNC_R
+      const adj = Array.from({ length: 6 }, () => []);
+      const connect = (u, v) => { adj[u].push(v); adj[v].push(u); };
+
+      if (c.btb[0]) connect(0, 4);
+      if (c.btb[1]) connect(1, 4);
+      if (c.btb[2]) connect(2, 5);
+      if (c.btb[3]) connect(3, 5);
+      if (c.ssb) connect(4, 5);
+
+      const visited = new Array(6).fill(false);
+
+      for (let node = 0; node < 6; node++) {
+        if (visited[node]) continue;
+        const comp = [];
+        const queue = [node];
+        visited[node] = true;
+        while (queue.length > 0) {
+          const curr = queue.shift();
+          comp.push(curr);
+          for (const nxt of adj[curr]) {
+            if (!visited[nxt]) {
+              visited[nxt] = true;
+              queue.push(nxt);
+            }
+          }
+        }
+
+        const activeIdgs = [];
+        let hasExtL = false, hasApuL = false, hasExtR = false, hasApuR = false;
+        let totalDemandKva = 0;
+
+        for (const n of comp) {
+          if (n >= 0 && n <= 3) {
+            if (!(n === 1 && state.faults.acShort2)) {
+              totalDemandKva += BASE_BUS_LOAD_KVA[n];
+            }
+            if (c.gcb[n]) activeIdgs.push(n);
+          } else if (n === 4) {
+            if (c.epc[0]) hasExtL = true;
+            if (c.apb[0]) hasApuL = true;
+          } else if (n === 5) {
+            if (c.epc[1]) hasExtR = true;
+            if (c.apb[1]) hasApuR = true;
+          }
+        }
+
+        let islandPowered = false;
+        let sourceLabel = 'NESSUNA';
+
+        if (activeIdgs.length > 0) {
+          islandPowered = true;
+          sourceLabel = activeIdgs.length > 1 ? 'IDG PARALLELO' : `IDG ${activeIdgs[0] + 1}`;
+          // Se sull'isola c'è anche EXT PWR o APU GEN, l'IDG apre il proprio BTB per evitare parallelo asincrono
+          if (hasExtL || hasApuL || hasExtR || hasApuR) {
+            for (const idgIdx of activeIdgs) {
+              c.btb[idgIdx] = false;
+              c.acBusPowered[idgIdx] = true;
+              c.acBusVolt[idgIdx] = 115;
+              c.acBusFreq[idgIdx] = 400;
+              c.acBusSource[idgIdx] = `IDG ${idgIdx + 1}`;
+              c.idgVolt[idgIdx] = 115;
+              c.idgKva[idgIdx] = BASE_BUS_LOAD_KVA[idgIdx];
+            }
+            const extSourceName = hasExtL ? 'EXT 1' : hasApuL ? 'APU 1' : hasExtR ? 'EXT 2' : 'APU 2';
+            for (const n of comp) {
+              if (n >= 0 && n <= 3 && !activeIdgs.includes(n) && !(n === 1 && state.faults.acShort2)) {
+                c.acBusPowered[n] = true;
+                c.acBusVolt[n] = 115;
+                c.acBusFreq[n] = 400;
+                c.acBusSource[n] = extSourceName;
+              }
+              if (n === 4) c.syncLeftPowered = true;
+              if (n === 5) c.syncRightPowered = true;
+            }
+            continue;
+          }
+
+          const loadPerIdg = Math.round(totalDemandKva / activeIdgs.length);
+          for (const idgIdx of activeIdgs) {
+            c.idgVolt[idgIdx] = 115;
+            c.idgKva[idgIdx] = loadPerIdg;
+          }
+        } else if (hasExtL || hasApuL || hasExtR || hasApuR) {
+          islandPowered = true;
+          sourceLabel = hasExtL ? 'EXT 1' : hasApuL ? 'APU 1' : hasExtR ? 'EXT 2' : 'APU 2';
+        }
+
+        if (islandPowered) {
+          for (const n of comp) {
+            if (n >= 0 && n <= 3) {
+              if (n === 1 && state.faults.acShort2) {
+                c.acBusPowered[n] = false;
+              } else {
+                c.acBusPowered[n] = true;
+                c.acBusVolt[n] = 115;
+                c.acBusFreq[n] = 400;
+                c.acBusSource[n] = sourceLabel;
+              }
+            } else if (n === 4) {
+              c.syncLeftPowered = true;
+            } else if (n === 5) {
+              c.syncRightPowered = true;
+            }
+          }
+        }
+      }
+
+      // Ground Handling Bus: alimentato a terra da EXT PWR 1 o APU GEN 1
+      if (state.onGround && (c.extAvail[0] || c.apuAvail[0])) {
+        c.gndHdlPowered = true;
+      }
+
+      // --- STADIO 4: Distribuzione DC (TRU 1-4 & DC Isolation Relays) ---
+      if (state.autoland) {
+        c.dcIr = [false, false, false];
+      } else {
+        c.dcIr = [true, true, true];
+      }
+
+      for (let i = 0; i < 4; i++) {
+        const truFailed = (i === 2 && state.faults.truFail3);
+        if (c.acBusPowered[i] && !truFailed) {
+          c.truPowered[i] = true;
+        }
+      }
+
+      const dcVisited = [false, false, false, false];
+      for (let i = 0; i < 4; i++) {
+        if (dcVisited[i]) continue;
+        const dcComp = [i];
+        dcVisited[i] = true;
+        let curr = i;
+        while (curr < 3 && c.dcIr[curr]) {
+          curr++;
+          dcVisited[curr] = true;
+          dcComp.push(curr);
+        }
+
+        const trusInComp = dcComp.filter(idx => c.truPowered[idx]);
+        if (trusInComp.length > 0) {
+          const totalDcAmps = dcComp.length * 36;
+          const ampsPerTru = Math.round(totalDcAmps / trusInComp.length);
+          for (const tIdx of trusInComp) {
+            c.truAmps[tIdx] = ampsPerTru;
+          }
+          for (const dIdx of dcComp) {
+            c.dcBusPowered[dIdx] = true;
+            c.dcBusVolt[dIdx] = 28.0;
+          }
+        }
+      }
+
+      // --- STADIO 5: Sistema Standby & Batterie ---
+      if (state.stbySelector === 'OFF') {
+        c.acStbyPowered = false;
+        c.acStbySource = 'SPENTO';
+        c.dcStbyPowered = false;
+        c.dcStbySource = 'SPENTO';
+        c.onBatteryPower = false;
+      } else if (state.stbySelector === 'AUTO') {
+        if (c.acBusPowered[2]) {
+          c.acStbyPowered = true;
+          c.acStbySource = 'AC BUS 3';
+          c.dcStbyPowered = true;
+          c.dcStbySource = 'TRU 3 / DC 3';
+          c.onBatteryPower = false;
+        } else if (state.batSoc > 0) {
+          c.acStbyPowered = true;
+          c.acStbySource = 'STATIC INV';
+          c.dcStbyPowered = true;
+          c.dcStbySource = 'BATTERIE';
+          c.onBatteryPower = true;
+        }
+      } else if (state.stbySelector === 'BAT') {
+        if (state.batSoc > 0) {
+          c.acStbyPowered = true;
+          c.acStbySource = 'STATIC INV';
+          c.dcStbyPowered = true;
+          c.dcStbySource = 'BATTERIE';
+          c.onBatteryPower = true;
+        }
+      }
+
+      // --- STADIO 6: Generazione Messaggi EICAS & Diagnostica QRH ---
+      generateEicasAndQrh(c);
+
+      state.computed = c;
+      renderUI();
+    }
+
+    /**
+     * Genera i messaggi EICAS in italiano e le checklist QRH interattive
+     */
+    function generateEicasAndQrh(c) {
+      const msgs = [];
+      const qrh = [];
+
+      // 1. Perdita totale AC (Avaria Totale / Emergenza Batteria)
+      const allAcLost = !c.acBusPowered[0] && !c.acBusPowered[1] && !c.acBusPowered[2] && !c.acBusPowered[3];
+      if (allAcLost && !state.onGround) {
+        msgs.push({ level: 'WARNING', text: 'PERDITA TOTALE BUS AC 1-4' });
+        qrh.push({
+          title: 'PERDITA TOTALE ALIMENTAZIONE AC IN VOLO',
+          level: 'WARNING',
+          summary: 'Tutti e 4 i bus AC principali sono disalimentati. I bus Standby sono alimentati dalle Batterie Ni-Cd e dallo Static Inverter (autonomia ~30 min).',
+          steps: [
+            { text: 'Selettore STANDBY POWER ........ AUTO o BAT', done: state.stbySelector !== 'OFF' },
+            { text: 'Unità APU 1 / APU 2 ............ AVVIATO', done: state.apuUnits[0] || state.apuUnits[1] },
+            { text: 'Pulsanti APU GEN 1 & 2 ......... ON (quando AVAIL)', done: c.apb[0] || c.apb[1] }
+          ]
+        });
+      }
+
+      // 2. Sovratemperatura Olio IDG 2 (Spia DRIVE 2)
+      if (c.idgOilFault[1] && state.idgConnected[1] && state.engines[1]) {
+        msgs.push({ level: 'CAUTION', text: 'AVARIA DRIVE IDG 2 (OLIO)' });
+        qrh.push({
+          title: 'SOVRATEMPERATURA OLIO IDG 2 (DRIVE 2)',
+          level: 'CAUTION',
+          summary: `Temperatura olio IDG 2 critica (${c.idgOilTemp[1]}°C). Disaccoppiare meccanicamente l'IDG 2 per prevenire danni al riduttore del Motore 2.`,
+          steps: [
+            { text: 'Sportellino SBLOCCA 2 .......... SOLLEVATO', done: state.guardOpen[1] },
+            { text: 'Pulsante DISACCOPPIA IDG 2 ..... PREMUTO', done: !state.idgConnected[1] }
+          ]
+        });
+      }
+
+      // 3. Piantata Generatore IDG 1
+      if (state.faults.idgFail1) {
+        msgs.push({ level: 'CAUTION', text: 'GENERATORE IDG 1 OFF (GCB 1)' });
+        qrh.push({
+          title: 'PIANTATA GENERATORE IDG 1',
+          level: 'CAUTION',
+          summary: 'Il GCB 1 si è aperto per guasto al generatore IDG 1. Il BTB 1 si è chiuso automaticamente alimentando AC BUS 1 dalla Synchronous Bus.',
+          steps: [
+            { text: 'Pulsante GEN CONT 1 ............ OFF (Isola guasto)', done: !state.genContOn[0] },
+            { text: 'Pulsante BUS TIE 1 ............. AUTO (Rete parallela)', done: state.busTieAuto[0] }
+          ]
+        });
+      } else {
+        for (let i = 0; i < 4; i++) {
+          if (!c.gcb[i]) {
+            msgs.push({ level: 'CAUTION', text: `GENERATORE IDG ${i + 1} OFF` });
+          }
+        }
+      }
+
+      // 4. Corto Circuito su AC BUS 2
+      if (state.faults.acShort2) {
+        msgs.push({ level: 'CAUTION', text: 'CORTO CIRCUITO AC BUS 2' });
+        qrh.push({
+          title: 'CORTO CIRCUITO SU AC BUS 2 (BUS ISOLATO)',
+          level: 'CAUTION',
+          summary: 'Rilevato corto circuito su AC BUS 2. GCB 2 e BTB 2 sono stati aperti automaticamente dalle protezioni; TRU 2 disalimentato.',
+          steps: [
+            { text: 'Pulsante GEN CONT 2 ............ OFF', done: !state.genContOn[1] },
+            { text: 'Pulsante BUS TIE 2 ............. ISLN (Conferma isolamento)', done: !state.busTieAuto[1] }
+          ]
+        });
+      }
+
+      // 5. Avaria TRU 3
+      if (state.faults.truFail3 && c.acBusPowered[2]) {
+        msgs.push({ level: 'ADVISORY', text: 'AVARIA UNITA TRU 3' });
+        qrh.push({
+          title: 'AVARIA CONVERSIONE TRU 3',
+          level: 'ADVISORY',
+          summary: 'Avaria al Transformer-Rectifier 3. I relè di isolamento DC IR mantengono DC BUS 3 alimentato a 28V DC tramite i TRU adiacenti.',
+          steps: [
+            { text: 'Verificare DC BUS 3 a 28.0V tramite DC IR', done: c.dcBusPowered[2] }
+          ]
+        });
+      }
+
+      // 6. SSB Bloccato Aperto / Isolamento Bus
+      if (state.faults.ssbFailOpen) {
+        msgs.push({ level: 'CAUTION', text: 'SSB BLOCCATO APERTO (SPLIT)' });
+        qrh.push({
+          title: 'SPLIT SYSTEM BREAKER (SSB) BLOCCATO APERTO',
+          level: 'CAUTION',
+          summary: 'Lo Split System Breaker non si chiude: la rete rimane divisa in sezione Sinistra (AC 1-2) e Destra (AC 3-4) senza parallelo tra i due lati.',
+          steps: [
+            { text: 'Verificare alimentazione indipendente su lati L e R', done: c.acBusPowered[0] && c.acBusPowered[2] }
+          ]
+        });
+      } else if ((!c.btb[0] || !c.btb[1] || !c.btb[2] || !c.btb[3] || !c.ssb) && !state.autoland) {
+        msgs.push({ level: 'CAUTION', text: 'BUS ELETTRICO ISOLATO' });
+      }
+
+      // 7. Sistema Standby & Batterie
+      if (!c.acStbyPowered || !c.dcStbyPowered) {
+        msgs.push({ level: 'CAUTION', text: 'SISTEMA STANDBY DISALIMENTATO' });
+        qrh.push({
+          title: 'BUS STANDBY AC / DC SPENTI',
+          level: 'CAUTION',
+          summary: 'Il selettore STANDBY POWER è su OFF. La strumentazione essenziale di emergenza non è alimentata.',
+          steps: [
+            { text: 'Selettore STANDBY POWER ........ AUTO', done: state.stbySelector === 'AUTO' }
+          ]
+        });
+      } else if (c.onBatteryPower) {
+        msgs.push({ level: 'ADVISORY', text: 'STANDBY SU BATTERIA (STATIC INV)' });
+      }
+
+      // 8. Stato Autoland
+      if (state.autoland) {
+        msgs.push({ level: 'STATUS', text: 'AUTOLAND: ISOLAMENTO BUS 1-3' });
+      }
+
+      c.eicasMessages = msgs;
+      c.qrhProcedures = qrh;
+    }
+
+    /**
+     * ============================================================================
+     * AGGIORNAMENTO INTERFACCIA UTENTE & DIAGRAMMA SINOTTICO SVG
+     * ============================================================================
+     */
+    function renderUI() {
+      const c = state.computed;
+      const GREEN = '#00e676';
+      const AMBER = '#ffab00';
+      const RED = '#ff3d3d';
+      const DIM = '#475569';
+      const CYAN = '#00e5ff';
+
+      // --- 1. Pulsanti Stato Velivolo & Motori ---
+      const btnWow = document.getElementById('btn-wow');
+      const lblWow = document.getElementById('lbl-wow');
+      if (state.onGround) {
+        btnWow.className = 'p-2 rounded-lg border border-cyan-600/70 bg-cyan-950/50 text-left transition flex flex-col justify-between';
+        lblWow.textContent = 'A TERRA (WOW)';
+        lblWow.className = 'text-xs font-avionics font-bold text-cyan-300 mt-0.5';
+      } else {
+        btnWow.className = 'p-2 rounded-lg border border-indigo-500/70 bg-indigo-950/50 text-left transition flex flex-col justify-between';
+        lblWow.textContent = 'IN VOLO';
+        lblWow.className = 'text-xs font-avionics font-bold text-indigo-300 mt-0.5';
+      }
+
+      const btnAuto = document.getElementById('btn-autoland');
+      const lblAuto = document.getElementById('lbl-autoland');
+      if (state.autoland) {
+        btnAuto.className = 'p-2 rounded-lg border border-amber-500/80 bg-amber-950/50 text-left transition flex flex-col justify-between';
+        lblAuto.textContent = 'AUTOLAND (LAND 3)';
+        lblAuto.className = 'text-xs font-avionics font-bold text-amber-400 mt-0.5';
+      } else {
+        btnAuto.className = 'p-2 rounded-lg border border-slate-700 bg-slate-900/70 text-left transition flex flex-col justify-between';
+        lblAuto.textContent = 'CROCIERA / NORM';
+        lblAuto.className = 'text-xs font-avionics font-bold text-slate-300 mt-0.5';
+      }
+
+      for (let i = 0; i < 2; i++) {
+        const bApu = document.getElementById(`btn-apu-unit-${i + 1}`);
+        const lApu = document.getElementById(`lbl-apu-unit-${i + 1}`);
+        if (state.apuUnits[i]) {
+          bApu.className = 'p-2 rounded-lg border border-emerald-600/70 bg-emerald-950/50 text-left transition flex flex-col justify-between';
+          lApu.textContent = 'AVVIATO (100%)';
+          lApu.className = 'text-xs font-avionics font-bold text-emerald-400 mt-0.5';
+        } else {
+          bApu.className = 'p-2 rounded-lg border border-slate-700 bg-slate-900/70 text-left transition flex flex-col justify-between';
+          lApu.textContent = 'SPENTO';
+          lApu.className = 'text-xs font-avionics font-bold text-slate-400 mt-0.5';
+        }
+
+        const bExt = document.getElementById(`btn-ext-avail-${i + 1}`);
+        const lExt = document.getElementById(`lbl-ext-avail-${i + 1}`);
+        const avail = state.onGround && state.extAvail[i];
+        if (avail) {
+          bExt.className = 'py-1.5 px-2.5 rounded border border-cyan-600/70 bg-cyan-950/40 text-cyan-300 font-avionics text-[11px] font-bold flex items-center justify-between transition';
+          lExt.textContent = 'CONNESSA';
+        } else {
+          bExt.className = 'py-1.5 px-2.5 rounded border border-slate-700 bg-slate-900/70 text-slate-500 font-avionics text-[11px] font-bold flex items-center justify-between transition';
+          lExt.textContent = state.onGround ? 'ASSENTE' : 'IN VOLO';
+        }
+      }
+
+      for (let i = 0; i < 4; i++) {
+        const b = document.getElementById(`btn-eng-${i + 1}`);
+        const l = document.getElementById(`lbl-eng-${i + 1}`);
+        if (state.engines[i]) {
+          b.className = 'py-1.5 px-1.5 rounded border border-emerald-600/70 bg-emerald-950/50 text-emerald-300 font-avionics text-[11px] font-bold flex flex-col items-center transition';
+          l.textContent = 'AVVIATO';
+        } else {
+          b.className = 'py-1.5 px-1.5 rounded border border-slate-700 bg-slate-900/70 text-slate-400 font-avionics text-[11px] font-bold flex flex-col items-center transition';
+          l.textContent = 'SPENTO';
+        }
+      }
+
+      // --- 2. Pannello Overhead P5 ---
+      const stbyAngle = state.stbySelector === 'OFF' ? -45 : state.stbySelector === 'AUTO' ? 0 : 45;
+      document.getElementById('stby-pointer').style.transform = `rotate(${stbyAngle}deg)`;
+      const batVoltEl = document.getElementById('p5-bat-volt');
+      batVoltEl.textContent = `${state.batVoltage.toFixed(1)}V`;
+      batVoltEl.className = `text-[10px] font-avionics font-bold ${c.onBatteryPower ? 'text-amber-400' : 'text-emerald-400'}`;
+
+      for (let i = 0; i < 2; i++) {
+        setAnn(`ann-ext${i + 1}-on`, c.epc[i] ? 'ann-white' : 'ann-off');
+        setAnn(`ann-ext${i + 1}-avail`, (c.extAvail[i] && !c.epc[i]) ? 'ann-cyan' : 'ann-off');
+        setAnn(`ann-apu${i + 1}-on`, c.apb[i] ? 'ann-white' : 'ann-off');
+        setAnn(`ann-apu${i + 1}-avail`, (c.apuAvail[i] && !c.apb[i]) ? 'ann-cyan' : 'ann-off');
+      }
+
+      for (let i = 0; i < 4; i++) {
+        setAnn(`ann-btb${i + 1}-isln`, !c.btb[i] ? 'ann-amber' : 'ann-off');
+        setAnn(`ann-btb${i + 1}-auto`, state.busTieAuto[i] ? 'ann-green' : 'ann-off');
+      }
+
+      const ssbBadge = document.getElementById('ssb-panel-badge');
+      if (c.ssb) {
+        ssbBadge.textContent = 'SSB: CHIUSO (PARALLELO)';
+        ssbBadge.className = 'font-avionics text-[10px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-700/60';
+      } else {
+        ssbBadge.textContent = 'SSB: APERTO (SEPARATO)';
+        ssbBadge.className = 'font-avionics text-[10px] px-1.5 py-0.5 rounded bg-amber-950 text-amber-400 border border-amber-700/60';
+      }
+
+      for (let i = 0; i < 4; i++) {
+        setAnn(`ann-gcb${i + 1}-on`, c.gcb[i] ? 'ann-white' : 'ann-off');
+        setAnn(`ann-gcb${i + 1}-off`, !c.gcb[i] ? 'ann-amber' : 'ann-off');
+
+        const drvAlert = (c.idgOilFault[i] && state.idgConnected[i] && state.engines[i]) || !state.idgConnected[i];
+        setAnn(`ann-drv${i + 1}`, drvAlert ? 'ann-amber' : 'ann-off');
+
+        const guardEl = document.getElementById(`guard-${i + 1}`);
+        if (state.guardOpen[i]) {
+          guardEl.classList.add('open');
+        } else {
+          guardEl.classList.remove('open');
+        }
+      }
+
+      // --- 3. Pulsanti Iniettore Guasti ---
+      Object.keys(state.faults).forEach(key => {
+        const btn = document.getElementById(`flt-${key}`);
+        if (!btn) return;
+        if (state.faults[key]) {
+          btn.className = 'flt-btn p-1.5 rounded border border-red-500 bg-red-950/60 text-red-300 font-bold text-left transition shadow-inner';
+        } else {
+          btn.className = 'flt-btn p-1.5 rounded border border-slate-700 bg-slate-900/70 text-slate-300 hover:border-slate-500 text-left transition';
+        }
+      });
+
+      // --- 4. Diagramma Sinottico SVG ---
+      const modeLabel = document.getElementById('synoptic-mode-label');
+      if (state.autoland) {
+        modeLabel.textContent = 'AUTOLAND ISOLATO (LAND 3)';
+        modeLabel.className = 'font-avionics text-[11px] px-2 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-600/60';
+      } else if (c.ssb) {
+        modeLabel.textContent = 'PARALLELO (SSB CHIUSO)';
+        modeLabel.className = 'font-avionics text-[11px] px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-600/60';
+      } else {
+        modeLabel.textContent = 'SISTEMA DIVISO (SSB APERTO)';
+        modeLabel.className = 'font-avionics text-[11px] px-2 py-0.5 rounded bg-cyan-950/80 text-cyan-300 border border-cyan-600/60';
+      }
+
+      for (let i = 0; i < 2; i++) {
+        const n = i + 1;
+        const avail = c.extAvail[i];
+        const closed = c.epc[i];
+        setSvgStroke(`box-ext${n}`, avail ? (closed ? GREEN : CYAN) : DIM);
+        setSvgText(`val-ext${n}`, avail ? '115V • 400Hz' : '--- V  -- Hz', avail ? GREEN : '#64748b');
+        setSvgLine(`line-ext${n}-top`, avail ? GREEN : DIM, avail);
+        setSvgLine(`line-ext${n}-bot`, closed ? GREEN : DIM, closed);
+        renderContactor(`sw-epc${n}`, closed, avail);
+      }
+
+      for (let i = 0; i < 2; i++) {
+        const n = i + 1;
+        const avail = c.apuAvail[i];
+        const closed = c.apb[i];
+        setSvgStroke(`box-apu${n}`, avail ? (closed ? GREEN : CYAN) : DIM);
+        const apuLoad = closed ? (i === 0 ? (c.syncLeftPowered ? 44 : 0) : (c.syncRightPowered ? 42 : 0)) : 0;
+        setSvgText(`val-apu${n}`, avail ? `115V • ${apuLoad}kVA` : '--- V  -- kVA', avail ? GREEN : '#64748b');
+        setSvgLine(`line-apu${n}-top`, avail ? GREEN : DIM, avail);
+        setSvgLine(`line-apu${n}-bot`, closed ? GREEN : DIM, closed);
+        renderContactor(`sw-apb${n}`, closed, avail);
+      }
+
+      // Ground Handling Bus
+      setSvgStroke('box-gnd-hdl', c.gndHdlPowered ? GREEN : DIM);
+      setSvgStroke('line-gnd-hdl', c.gndHdlPowered ? GREEN : DIM);
+      setSvgText('val-gnd-hdl', c.gndHdlPowered ? '115V (EXT/APU 1)' : 'SPENTO', c.gndHdlPowered ? GREEN : '#64748b');
+
+      // Sync Bus L & R + SSB
+      setSvgLine('sync-bus-left', c.syncLeftPowered ? GREEN : DIM, c.syncLeftPowered);
+      setSvgLine('sync-bus-right', c.syncRightPowered ? GREEN : DIM, c.syncRightPowered);
+      renderHorizontalContactor('sw-ssb', c.ssb, c.syncLeftPowered || c.syncRightPowered || state.faults.ssbFailOpen);
+      setSvgText('lbl-ssb-state', c.ssb ? 'CHIUSO' : 'APERTO', c.ssb ? GREEN : AMBER);
+
+      // 4 Canali
+      for (let i = 0; i < 4; i++) {
+        const n = i + 1;
+        const syncSidePowered = i < 2 ? c.syncLeftPowered : c.syncRightPowered;
+        const acPwr = c.acBusPowered[i];
+        const isShort = (i === 1 && state.faults.acShort2);
+
+        setSvgLine(`line-btb${n}-top`, syncSidePowered ? GREEN : DIM, syncSidePowered);
+        setSvgLine(`line-btb${n}-bot`, (c.btb[i] && acPwr) ? GREEN : DIM, c.btb[i] && acPwr);
+        renderContactor(`sw-btb${n}`, c.btb[i], !state.busTieAuto[i] || isShort);
+
+        const acColor = isShort ? RED : acPwr ? GREEN : (!state.busTieAuto[i] ? AMBER : DIM);
+        setSvgStroke(`box-ac${n}`, acColor);
+        setSvgText(`val-ac${n}`, isShort ? 'CORTO CIRCUITO' : acPwr ? `${c.acBusVolt[i]}V • ${c.acBusFreq[i]}Hz` : '0V • 0Hz', acColor);
+
+        setSvgLine(`line-gcb${n}-top`, (c.gcb[i] && acPwr) ? GREEN : DIM, c.gcb[i] && acPwr);
+        setSvgLine(`line-gcb${n}-bot`, c.idgRunning[i] ? GREEN : DIM, c.idgRunning[i]);
+        renderContactor(`sw-gcb${n}`, c.gcb[i], c.idgFault[i]);
+
+        const idgAlert = (c.idgOilFault[i] && state.idgConnected[i] && state.engines[i]) || !state.idgConnected[i] || c.idgFault[i];
+        setSvgStroke(`box-idg${n}`, idgAlert ? AMBER : c.idgRunning[i] ? GREEN : DIM);
+        setSvgText(`val-idg${n}-kw`, c.idgRunning[i] ? `${c.idgKva[i]} kVA • ${c.gcb[i] ? '115V' : 'STBY'}` : (!state.idgConnected[i] ? 'DISACCOPPIATO' : '0 kVA • 0V'), c.idgRunning[i] ? GREEN : '#64748b');
+        setSvgText(`val-idg${n}-oil`, !state.idgConnected[i] ? 'MECC. DISACC.' : c.idgOilFault[i] ? `OLIO ${c.idgOilTemp[i]}°C ALTA` : `OLIO ${c.idgOilTemp[i]}°C NORM`, idgAlert ? AMBER : '#94a3b8');
+
+        const truPwr = c.truPowered[i];
+        const truFault = (i === 2 && state.faults.truFail3);
+        setSvgLine(`line-tr${n}-top`, acPwr ? GREEN : DIM, acPwr);
+        setSvgStroke(`box-tr${n}`, truFault ? AMBER : truPwr ? GREEN : DIM);
+        setSvgText(`val-tr${n}`, truFault ? 'GUASTO' : truPwr ? `${c.truAmps[i]} A` : '0 A', truFault ? AMBER : truPwr ? GREEN : '#64748b');
+        setSvgLine(`line-tr${n}-bot`, truPwr ? GREEN : DIM, truPwr);
+
+        const dcPwr = c.dcBusPowered[i];
+        setSvgStroke(`box-dc${n}`, dcPwr ? GREEN : DIM);
+        setSvgText(`val-dc${n}`, dcPwr ? `${c.dcBusVolt[i].toFixed(1)} V` : '0.0 V', dcPwr ? GREEN : '#64748b');
+      }
+
+      // DC Isolation Relays
+      const dcPairs = [[0, 1, '12'], [1, 2, '23'], [2, 3, '34']];
+      dcPairs.forEach(([a, b, label], idx) => {
+        const closed = c.dcIr[idx];
+        const energized = closed && (c.dcBusPowered[a] || c.dcBusPowered[b]);
+        setSvgLine(`line-dcir${label}`, energized ? GREEN : DIM, energized);
+        renderHorizontalContactor(`sw-dcir${label}`, closed, !closed);
+      });
+
+      // Standby & Batterie
+      const batHealthy = state.batSoc > 15;
+      setSvgStroke('box-bat', c.onBatteryPower ? AMBER : batHealthy ? GREEN : RED);
+      const minsLeft = Math.round((state.batSoc / 100) * 30);
+      setSvgText('val-bat', `${state.batVoltage.toFixed(1)}V • ${Math.round(state.batSoc)}% (${minsLeft}m)`, c.onBatteryPower ? AMBER : GREEN);
+
+      const invActive = c.acStbySource === 'STATIC INV';
+      setSvgLine('line-bat-inv', invActive ? AMBER : DIM, invActive);
+      setSvgStroke('box-inv', invActive ? AMBER : DIM);
+      setSvgText('val-inv', invActive ? 'ATTIVO (115V)' : 'STANDBY', invActive ? AMBER : '#64748b');
+      setSvgLine('line-inv-stby', invActive ? AMBER : DIM, invActive);
+      setSvgStroke('line-ac3-stby', (c.acStbySource === 'AC BUS 3') ? GREEN : DIM);
+
+      const stbyColor = !c.acStbyPowered ? AMBER : (c.onBatteryPower ? AMBER : GREEN);
+      setSvgStroke('box-ac-stby', stbyColor);
+      setSvgText('val-ac-stby', c.acStbyPowered ? `115V • ${c.acStbySource}` : '0V • SPENTO', stbyColor);
+      setSvgLine('line-stby-dc', c.dcStbyPowered ? stbyColor : DIM, c.dcStbyPowered);
+      setSvgStroke('box-dc-stby', stbyColor);
+      setSvgText('val-dc-stby', c.dcStbyPowered ? `28.0V • ${c.dcStbySource}` : '0.0V • SPENTO', stbyColor);
+
+      // --- 5. Messaggi EICAS ---
+      const msgList = document.getElementById('eicas-messages-list');
+      const msgCount = document.getElementById('eicas-msg-count');
+      msgCount.textContent = `${c.eicasMessages.length} ATTIVI`;
+      if (c.eicasMessages.length === 0) {
+        msgList.innerHTML = `<div class="text-slate-500 italic py-2">NESSUN MESSAGGIO EICAS</div>`;
+      } else {
+        msgList.innerHTML = c.eicasMessages.map(m => {
+          let cls = 'text-cyan-400';
+          let prefix = '• ';
+          if (m.level === 'WARNING') { cls = 'text-red-500 font-bold pulse-warning'; prefix = '■ '; }
+          else if (m.level === 'CAUTION') { cls = 'text-amber-400 font-semibold'; prefix = '▲ '; }
+          else if (m.level === 'STATUS') { cls = 'text-slate-200'; prefix = '  '; }
+          return `<div class="${cls} tracking-wide">${prefix}${m.text}</div>`;
+        }).join('');
+      }
+
+      // --- 6. Diagnostica & Checklist QRH ---
+      const qrhContainer = document.getElementById('qrh-content');
+      const qrhBadge = document.getElementById('qrh-badge');
+      if (c.qrhProcedures.length === 0) {
+        qrhBadge.textContent = 'SISTEMA NORMALE';
+        qrhBadge.className = 'font-avionics text-[9.5px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-700/50';
+        qrhContainer.innerHTML = `
+          <div class="p-2.5 rounded-lg bg-slate-900/60 border border-slate-800 text-slate-300">
+            <div class="font-avionics text-[11px] font-bold text-emerald-400 mb-1">✓ NESSUNA ANOMALIA RILEVATA</div>
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+              Tutti i parametri ATA 24 sono nominali. Usa l'Iniettore di Guasti qui sopra oppure cambia scenario per testare la logica Split-Parallel e le procedure QRH.
+            </p>
+          </div>
+        `;
+      } else {
+        qrhBadge.textContent = `${c.qrhProcedures.length} CHECKLIST`;
+        qrhBadge.className = 'font-avionics text-[9.5px] px-1.5 py-0.5 rounded bg-amber-950 text-amber-400 border border-amber-600/60';
+        qrhContainer.innerHTML = c.qrhProcedures.map(proc => {
+          const borderCol = proc.level === 'WARNING' ? 'border-red-600/70' : proc.level === 'CAUTION' ? 'border-amber-500/70' : 'border-cyan-600/60';
+          const titleCol = proc.level === 'WARNING' ? 'text-red-400' : proc.level === 'CAUTION' ? 'text-amber-400' : 'text-cyan-400';
+          const stepsHtml = proc.steps.map(st => `
+            <div class="flex items-center justify-between font-avionics text-[10.5px] py-0.5 ${st.done ? 'text-emerald-400 line-through opacity-75' : 'text-slate-200'}">
+              <span>${st.done ? '[✓]' : '[ ]'} ${st.text}</span>
+            </div>
+          `).join('');
+          return `
+            <div class="p-2 rounded-lg bg-slate-900/90 border ${borderCol}">
+              <div class="font-avionics text-[11px] font-bold ${titleCol} mb-1">${proc.title}</div>
+              <p class="text-[10.5px] text-slate-400 mb-1.5 leading-snug">${proc.summary}</p>
+              <div class="bg-black/40 rounded p-1.5 border border-slate-800 space-y-0.5">
+                ${stepsHtml}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    /**
+     * Helper Grafici SVG
+     */
+    function setAnn(id, activeClass) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.remove('ann-off', 'ann-white', 'ann-cyan', 'ann-green', 'ann-amber');
+      el.classList.add(activeClass);
+    }
+
+    function setSvgStroke(id, color) {
+      const el = document.getElementById(id);
+      if (el) el.setAttribute('stroke', color);
+    }
+
+    function setSvgLine(id, color, isEnergized) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.setAttribute('stroke', color);
+      if (isEnergized) {
+        el.classList.add('bus-flow');
+      } else {
+        el.classList.remove('bus-flow');
+      }
+    }
+
+    function setSvgText(id, text, color) {
+      const el = document.getElementById(id);
+      if (el) {
+        el.textContent = text;
+        if (color) el.setAttribute('fill', color);
+      }
+    }
+
+    function renderContactor(prefix, isClosed, highlightAmber = false) {
+      const box = document.getElementById(`${prefix}-box`);
+      const bar = document.getElementById(`${prefix}-bar`);
+      if (!box || !bar) return;
+      if (isClosed) {
+        box.setAttribute('stroke', '#00e676');
+        bar.setAttribute('stroke', '#00e676');
+        bar.setAttribute('x1', '0'); bar.setAttribute('y1', '-8');
+        bar.setAttribute('x2', '0'); bar.setAttribute('y2', '8');
+      } else {
+        const col = highlightAmber ? '#ffab00' : '#64748b';
+        box.setAttribute('stroke', col);
+        bar.setAttribute('stroke', col);
+        bar.setAttribute('x1', '-6'); bar.setAttribute('y1', '-6');
+        bar.setAttribute('x2', '6'); bar.setAttribute('y2', '6');
+      }
+    }
+
+    function renderHorizontalContactor(prefix, isClosed, highlightAmber = false) {
+      const box = document.getElementById(`${prefix}-box`);
+      const bar = document.getElementById(`${prefix}-bar`);
+      if (!box || !bar) return;
+      if (isClosed) {
+        box.setAttribute('stroke', '#00e676');
+        bar.setAttribute('stroke', '#00e676');
+        bar.setAttribute('x1', '-14'); bar.setAttribute('y1', '0');
+        bar.setAttribute('x2', '14'); bar.setAttribute('y2', '0');
+      } else {
+        const col = highlightAmber ? '#ffab00' : '#64748b';
+        box.setAttribute('stroke', col);
+        bar.setAttribute('stroke', col);
+        bar.setAttribute('x1', '-10'); bar.setAttribute('y1', '-6');
+        bar.setAttribute('x2', '10'); bar.setAttribute('y2', '6');
+      }
+    }
+
+    /**
+     * ============================================================================
+     * GESTORI INTERAZIONE UTENTE (PANNELLO P5 & SCENARI)
+     * ============================================================================
+     */
+    function toggleAircraftState(prop) {
+      state[prop] = !state[prop];
+      evaluateElectricalNetwork();
+    }
+
+    function toggleApuUnit(idx) {
+      const i = idx - 1;
+      state.apuUnits[i] = !state.apuUnits[i];
+      if (!state.apuUnits[i]) state.apuGenCmd[i] = false;
+      evaluateElectricalNetwork();
+    }
+
+    function toggleExtAvail(idx) {
+      if (!state.onGround) return;
+      const i = idx - 1;
+      state.extAvail[i] = !state.extAvail[i];
+      if (!state.extAvail[i]) state.extPwrCmd[i] = false;
+      evaluateElectricalNetwork();
+    }
+
+    function toggleEngine(idx) {
+      state.engines[idx - 1] = !state.engines[idx - 1];
+      evaluateElectricalNetwork();
+    }
+
+    function cycleStandbySelector() {
+      const order = ['OFF', 'AUTO', 'BAT'];
+      const next = order[(order.indexOf(state.stbySelector) + 1) % order.length];
+      state.stbySelector = next;
+      evaluateElectricalNetwork();
+    }
+
+    function toggleExtPwr(idx) {
+      const i = idx - 1;
+      if (!state.onGround || !state.extAvail[i]) return;
+      state.extPwrCmd[i] = !state.extPwrCmd[i];
+      if (state.extPwrCmd[i]) state.apuGenCmd[i] = false;
+      evaluateElectricalNetwork();
+    }
+
+    function toggleApuGen(idx) {
+      const i = idx - 1;
+      if (!state.apuUnits[i]) return;
+      state.apuGenCmd[i] = !state.apuGenCmd[i];
+      if (state.apuGenCmd[i]) state.extPwrCmd[i] = false;
+      evaluateElectricalNetwork();
+    }
+
+    function toggleBusTie(idx) {
+      const i = idx - 1;
+      state.busTieAuto[i] = !state.busTieAuto[i];
+      evaluateElectricalNetwork();
+    }
+
+    function toggleGenCont(idx) {
+      const i = idx - 1;
+      state.genContOn[i] = !state.genContOn[i];
+      evaluateElectricalNetwork();
+    }
+
+    function openGuard(idx) {
+      state.guardOpen[idx - 1] = true;
+      renderUI();
+    }
+
+    function disconnectIdg(idx) {
+      const i = idx - 1;
+      if (!state.guardOpen[i]) {
+        state.guardOpen[i] = true;
+        renderUI();
+        return;
+      }
+      state.idgConnected[i] = false;
+      evaluateElectricalNetwork();
+    }
+
+    function toggleFault(faultKey) {
+      state.faults[faultKey] = !state.faults[faultKey];
+      evaluateElectricalNetwork();
+    }
+
+    function clearAllFaults() {
+      Object.keys(state.faults).forEach(k => state.faults[k] = false);
+      evaluateElectricalNetwork();
+    }
+
+    function maintenanceReset() {
+      if (!state.onGround) return;
+      state.idgConnected = [true, true, true, true];
+      state.guardOpen = [false, false, false, false];
+      state.batSoc = 100.0;
+      state.batVoltage = 28.0;
+      clearAllFaults();
+    }
+
+    /**
+     * Scenari Operativi Rapidi
+     */
+    function applyPreset(preset) {
+      clearAllFaults();
+      state.idgConnected = [true, true, true, true];
+      state.guardOpen = [false, false, false, false];
+      state.busTieAuto = [true, true, true, true];
+      state.genContOn = [true, true, true, true];
+      state.batSoc = 100.0;
+      state.batVoltage = 28.0;
+
+      if (preset === 'EXT_PWR') {
+        state.onGround = true;
+        state.engines = [false, false, false, false];
+        state.apuUnits = [false, false];
+        state.extAvail = [true, true];
+        state.autoland = false;
+        state.stbySelector = 'AUTO';
+        state.extPwrCmd = [true, true];
+        state.apuGenCmd = [false, false];
+      } else if (preset === 'CRUISE_NORM') {
+        state.onGround = false;
+        state.engines = [true, true, true, true];
+        state.apuUnits = [false, false];
+        state.autoland = false;
+        state.stbySelector = 'AUTO';
+        state.extPwrCmd = [false, false];
+        state.apuGenCmd = [false, false];
+      } else if (preset === 'AUTOLAND') {
+        state.onGround = false;
+        state.engines = [true, true, true, true];
+        state.apuUnits = [false, false];
+        state.autoland = true;
+        state.stbySelector = 'AUTO';
+        state.extPwrCmd = [false, false];
+        state.apuGenCmd = [false, false];
+      } else if (preset === 'EMER_BAT') {
+        state.onGround = false;
+        state.engines = [false, false, false, false];
+        state.apuUnits = [false, false];
+        state.autoland = false;
+        state.stbySelector = 'AUTO';
+        state.extPwrCmd = [false, false];
+        state.apuGenCmd = [false, false];
+      }
+
+      evaluateElectricalNetwork();
+    }
+
+    function toggleDocsModal(show) {
+      const modal = document.getElementById('docs-modal');
+      if (show) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      } else {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') toggleDocsModal(false);
+    });
+
+    // Simulazione scarica/ricarica batterie in tempo reale
+    setInterval(() => {
+      if (!state.computed || !state.computed.onBatteryPower) {
+        if (state.computed && state.computed.dcBusPowered && state.computed.dcBusPowered.some(Boolean)) {
+          state.batSoc = Math.min(100, state.batSoc + 0.15);
+          state.batVoltage = 28.0;
+        }
+      } else {
+        state.batSoc = Math.max(0, state.batSoc - 0.08);
+        state.batVoltage = 22.0 + (state.batSoc / 100) * 4.5;
+        evaluateElectricalNetwork();
+      }
+    }, 1000);
+
+    window.addEventListener('DOMContentLoaded', () => {
+      applyPreset('CRUISE_NORM');
+    });
+  </script>
+</body>
+</html>
